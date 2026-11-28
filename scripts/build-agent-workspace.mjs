@@ -166,8 +166,51 @@ put('help/INDEX.md', ['# Help pages', '', ...[...files.keys()].filter((k) => k.s
   ].join('\n'));
 }
 
+// ---------------------------------------------------------------------------------------------------------------------
+// The always-on rule (.agents/rules/AGENTS.md): scripts/agent-rule.md, then what a normal request needs, from the
+// editor's own sources so it can't drift: each tool's arguments, the blueprint format and every edit op. Without these
+// in the rule the agent spent most of its steps reading files (28 Nov 2026: 8 of 11 steps on a 3 page request)
+{
+  const { createRequire } = await import('node:module');
+  const ag = createRequire(import.meta.url)(path.join(root, 'designer-antigravity.js'));
+  const typeOf = (s) => (s?.type === 'array' ? `${typeOf(s.items) || 'any'}[]` : s?.type || 'any');
+  const sig = (t) => {
+    const props = t.inputSchema?.properties || {};
+    const req = new Set(t.inputSchema?.required || []);
+    const args = Object.entries(props).map(([k, v]) => `${k}${req.has(k) ? '' : '?'}: ${typeOf(v)}`).join(', ');
+    const first = t.name === 'edit' ? 'Change the project: a list of changes applied in order as one batch (syntax below).' : String(t.description).split(/(?<=\.)\s/)[0];
+    return `- ${t.name}(${args}): ${first}`;
+  };
+  const tools = ag.toolList(mcp.TOOLS);
+  const spec = readFileSync(path.join(root, 'designer-spec.txt'), 'utf8')
+    .replace(/^# The blueprint format\n/, '')
+    .replace(/Reply with ONE fenced block marked blueprint, then a short plain-words summary for the designer\. The block is JSON;/, 'Pass this as the blueprint argument of build, as a JSON object;')
+    .replace(/```blueprint/g, '```json')
+    .replace(/^- The first item holds the trigger.*$/m, '');
+  const editDesc = mcp.TOOLS.find((t) => t.name === 'edit').description;
+  const head = readFileSync(path.join(root, 'scripts', 'agent-rule.md'), 'utf8').trimEnd();
+  const rule = [
+    head,
+    '',
+    '## The tools',
+    'Call each one through call_mcp_tool with ServerName "ixia_ixia-chat", ToolName the name below and Arguments the object. The project is always the open one: never pass project_id.',
+    ...tools.map(sig),
+    '',
+    '## build: the blueprint format',
+    'The first item of a "does" list holds the trigger and its first action together, joined by a comma: "when the page opens, hide Hint". Each item after it is one more action.',
+    '',
+    spec.trim().replace(/^## /gm, '### '),
+    '',
+    '## edit: every op',
+    'Arguments: {changes: [...], explain?: "one line for the editor log"}.',
+    '',
+    editDesc,
+  ].join('\n');
+  files.set('../.agents/rules/AGENTS.md', rule.replace(/\r\n?/g, '\n').trimEnd() + '\n');
+}
+
 // Write it all, and take away anything a previous build left that this one didn't make
-const want = new Set(files.keys());
+const want = new Set([...files.keys()].filter((k) => !k.startsWith('../')));
 const walk = (dir) => readdirSync(dir).flatMap((n) => {
   const p = path.join(dir, n);
   return statSync(p).isDirectory() ? walk(p) : [path.relative(out, p).split(path.sep).join('/')];
@@ -175,7 +218,7 @@ const walk = (dir) => readdirSync(dir).flatMap((n) => {
 mkdirSync(out, { recursive: true });
 for (const old of walk(out)) if (!want.has(old)) rmSync(path.join(out, old));
 for (const [rel, text] of [...files].sort(([a], [b]) => a.localeCompare(b))) {
-  const p = path.join(out, ...rel.split('/'));
+  const p = path.resolve(out, ...rel.split('/'));
   mkdirSync(path.dirname(p), { recursive: true });
   let was = null;
   try {

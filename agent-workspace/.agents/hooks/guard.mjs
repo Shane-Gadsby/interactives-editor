@@ -28,10 +28,13 @@ const real = (p) => {
 }
 
 //Where reading is allowed. Each root is resolved too, so a symlinked checkout still matches itself
-export const roots = (env = process.env) => {
+export const roots = (env = process.env, conversation = '') => {
 	let list = [path.join(workspace, 'refs'), path.join(workspace, '.agents', 'skills'), path.join(workspace, '.agents', 'rules')]
 	//agy keeps each MCP tool's full schema as a file and the agent reads it before the first call
 	if (env.HOME) list.push(path.join(env.HOME, '.gemini', 'antigravity-cli', 'mcp', SERVER))
+	//and a tool answer too long to hand over whole is saved in this conversation's own folder for it to read back. Only
+	//this conversation's, so one request never reads another's
+	if (env.HOME && /^[\w-]{8,80}$/.test(conversation)) list.push(path.join(env.HOME, '.gemini', 'antigravity-cli', 'brain', conversation, '.system_generated', 'steps'))
 	return list.map(real).filter(Boolean)
 }
 
@@ -62,7 +65,7 @@ export const decide = (input, env = process.env) => {
 	if (PLANNING.has(name)) return {decision: 'allow'}
 	if (FILE_TOOLS.has(name)) {
 		let paths = pathArgs(args),
-			allowed = roots(env),
+			allowed = roots(env, typeof input.conversationId === 'string' ? input.conversationId : ''),
 			cwd = typeof input.cwd === 'string' && input.cwd ? input.cwd : workspace
 		if (!paths.length) return {decision: 'deny', reason: 'Say which file or folder, inside refs/ or .agents/skills/.'}
 		for (let p of paths) {

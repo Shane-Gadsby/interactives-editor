@@ -2942,6 +2942,41 @@ function usableUniforms(list2) {
   }
   return out;
 }
+let ctx$1;
+function parseColor(input) {
+  const s = input.trim().toLowerCase();
+  if (s === "transparent") return [0, 0, 0, 0];
+  let m = /^#([0-9a-f]{3,8})$/.exec(s);
+  if (m) {
+    let h = m[1];
+    if (h.length === 3 || h.length === 4) h = h.split("").map((c2) => c2 + c2).join("");
+    if (h.length !== 6 && h.length !== 8) return null;
+    const n = parseInt(h, 16);
+    if (h.length === 6) return [n >> 16 & 255, n >> 8 & 255, n & 255, 1];
+    return [n >>> 24 & 255, n >> 16 & 255, n >> 8 & 255, (n & 255) / 255];
+  }
+  m = /^rgba?\(([^)]+)\)$/.exec(s);
+  if (m) {
+    const parts = m[1].split(/[\s,/]+/).filter(Boolean).map((p) => p.endsWith("%") ? parseFloat(p) / 100 * 255 : parseFloat(p));
+    if (parts.length < 3 || parts.some((p) => Number.isNaN(p))) return null;
+    const a = parts.length > 3 ? m[1].includes("%") && parts[3] > 1 ? parts[3] / 255 : parts[3] : 1;
+    return [parts[0], parts[1], parts[2], a];
+  }
+  if (ctx$1 === void 0) {
+    try {
+      ctx$1 = typeof document !== "undefined" ? document.createElement("canvas").getContext("2d") : null;
+    } catch {
+      ctx$1 = null;
+    }
+  }
+  if (ctx$1) {
+    ctx$1.fillStyle = "#000000";
+    ctx$1.fillStyle = s;
+    const v = ctx$1.fillStyle;
+    if (v !== "#000000" || s === "black") return parseColor(v);
+  }
+  return null;
+}
 const ANIMATABLE_PROPS = [
   { prop: "x", label: "X", kind: "number" },
   { prop: "y", label: "Y", kind: "number" },
@@ -4269,8 +4304,8 @@ const MAX_EXTRAS = 8;
 const MAX_GROUPS = 6;
 const MAX_CARDS = 24;
 const MAX_HINTS = 10;
-const IDENT = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
-const isIdentifier$1 = (s) => IDENT.test(s);
+const IDENT$1 = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
+const isIdentifier$1 = (s) => IDENT$1.test(s);
 const isMultiple = (q) => q.kind === "multiple" || q.kind === "hotspot" && (q.multi ?? q.options.filter((o) => o.correct).length > 1);
 const dragKind = (q) => q.kind === "matching" || q.kind === "categorise" || q.kind === "blank" && q.answerBy === "drag";
 const hintCount = (q) => q.hintTotal ?? q.hints.length;
@@ -5295,8 +5330,8 @@ function sanitizeNode(raw, seen) {
     if (isObj$1(n.layout)) {
       const L2 = { ...LAYOUT_DEFAULTS, ...n.layout };
       for (const [k, d] of Object.entries(LAYOUT_DEFAULTS)) if (!fits$1(L2[k], d)) L2[k] = structuredClone(d);
-      const pad = isObj$1(L2.padding) ? L2.padding : {};
-      L2.padding = Object.fromEntries(["top", "right", "bottom", "left"].map((k) => [k, isNum(pad[k]) ? pad[k] : 0]));
+      const pad2 = isObj$1(L2.padding) ? L2.padding : {};
+      L2.padding = Object.fromEntries(["top", "right", "bottom", "left"].map((k) => [k, isNum(pad2[k]) ? pad2[k] : 0]));
       if ("crossGap" in L2 && !isNum(L2.crossGap)) delete L2.crossGap;
       if ("units" in L2) {
         const u = isObj$1(L2.units) ? L2.units : {};
@@ -6410,8 +6445,8 @@ function huggedHeight(ab, nodes) {
   if (!ab.hugHeight) return ab.height;
   const b = contentBottom(nodes);
   if (b === null) return ab.height;
-  const pad = Number.isFinite(ab.hugPadding) ? Math.max(0, ab.hugPadding) : 0;
-  return Math.max(1, Math.ceil(b + pad));
+  const pad2 = Number.isFinite(ab.hugPadding) ? Math.max(0, ab.hugPadding) : 0;
+  return Math.max(1, Math.ceil(b + pad2));
 }
 const MAX_SIZE = 30;
 const memo$2 = /* @__PURE__ */ new Map();
@@ -8121,7 +8156,7 @@ class Parser {
           const name = IDENT_NAME.get(a);
           if (name) {
             return (env) => {
-              const f2 = find$1(env, name);
+              const f2 = find$2(env, name);
               return f2.found ? typeof f2.value : "undefined";
             };
           }
@@ -8257,7 +8292,7 @@ class Parser {
     this.advance();
     this.names.add(name);
     const ev = (env) => {
-      const f2 = find$1(env, name);
+      const f2 = find$2(env, name);
       if (!f2.found) throw new ExprError(`${name} is not defined`);
       return f2.value;
     };
@@ -8272,7 +8307,7 @@ class Parser {
     this.names.add(name);
     const args = this.is("(") ? this.args() : [];
     return (env) => {
-      const f2 = find$1(env, name);
+      const f2 = find$2(env, name);
       const fn = f2.found ? f2.value : void 0;
       if (typeof fn !== "function" || !NEWABLE.has(fn)) throw new ExprError(`new ${name} is not supported in expressions`);
       budget(env);
@@ -8325,7 +8360,7 @@ class Parser {
           props.push({
             key,
             value: (env) => {
-              const f2 = find$1(env, name);
+              const f2 = find$2(env, name);
               if (!f2.found) throw new ExprError(`${name} is not defined`);
               return f2.value;
             }
@@ -8428,7 +8463,7 @@ class Parser {
 function budget(env) {
   if (++env.budget.steps > MAX_STEPS) throw new ExprError("Expression took too long");
 }
-function find$1(env, name) {
+function find$2(env, name) {
   for (let l = env.locals; l; l = l.parent) {
     const i = l.names.lastIndexOf(name);
     if (i >= 0) return { found: true, value: l.values[i] };
@@ -9137,8 +9172,8 @@ function resolveMargin(it, ownerW) {
   return { top: px("top"), right: px("right"), bottom: px("bottom"), left: px("left") };
 }
 function layoutInnerWidth(frame, ownerW) {
-  const pad = frame.layout ? resolveLayout(frame.layout, ownerW ?? frame.width).padding : NO_MARGIN;
-  return Math.max(0, frame.width - pad.left - pad.right);
+  const pad2 = frame.layout ? resolveLayout(frame.layout, ownerW ?? frame.width).padding : NO_MARGIN;
+  return Math.max(0, frame.width - pad2.left - pad2.right);
 }
 function resolvedView(n, ownerW) {
   const L2 = n.layout;
@@ -9190,23 +9225,23 @@ function contentSize(layer, axis, depth = 0, ownerW) {
   const n = resolvedView(layer, ownerW);
   const L2 = n.layout;
   const inner = Math.max(0, n.width - L2.padding.left - L2.padding.right);
-  const pad = axis === "width" ? L2.padding.left + L2.padding.right : L2.padding.top + L2.padding.bottom;
+  const pad2 = axis === "width" ? L2.padding.left + L2.padding.right : L2.padding.top + L2.padding.bottom;
   const flow = flowChildren(n);
-  if (!flow.length) return pad;
+  if (!flow.length) return pad2;
   const outer = (c2) => {
     const mg = c2.layoutItem?.margin ?? NO_MARGIN;
     const m = c2.layoutItem?.[axis] ?? "fixed";
     const size = m === "fill" ? contentSize(c2, axis, depth + 1, inner) : m === "percent" ? 0 : c2[axis];
     return size + (axis === "width" ? mg.left + mg.right : mg.top + mg.bottom);
   };
-  if (L2.grid) return pad + gridContentSize(n, flow, axis, depth);
+  if (L2.grid) return pad2 + gridContentSize(n, flow, axis, depth);
   const along = L2.direction === "row" === (axis === "width");
   if (!along) {
     const stretched = (c2) => L2.align === "stretch" && !(c2.layoutItem?.aspectRatio && (c2.layoutItem?.[axis] ?? "fixed") === "hug");
     const asked = hugsAxis(n, axis) ? flow : flow.filter((c2) => !stretched(c2));
-    return pad + Math.max(0, ...asked.map(outer));
+    return pad2 + Math.max(0, ...asked.map(outer));
   }
-  return pad + flow.reduce((t2, c2) => t2 + outer(c2), 0) + L2.gap * (flow.length - 1);
+  return pad2 + flow.reduce((t2, c2) => t2 + outer(c2), 0) + L2.gap * (flow.length - 1);
 }
 function layoutFrame(frame, ownerW) {
   const L2 = frame.layout;
@@ -9241,7 +9276,7 @@ function layoutFrame(frame, ownerW) {
 function layoutCore(frame, sized) {
   const L2 = frame.layout;
   const row2 = L2.direction === "row";
-  const pad = L2.padding;
+  const pad2 = L2.padding;
   let changed = false;
   const set = (n, key, v) => {
     const r3 = Math.round(clampToLayout(n, key, v) * 100) / 100;
@@ -9254,8 +9289,8 @@ function layoutCore(frame, sized) {
   const flow = flowChildren(frame);
   const hugW = hugsAxis(frame, "width");
   const hugH = hugsAxis(frame, "height");
-  const innerW = frame.width - pad.left - pad.right;
-  const innerH = frame.height - pad.top - pad.bottom;
+  const innerW = frame.width - pad2.left - pad2.right;
+  const innerH = frame.height - pad2.top - pad2.bottom;
   const boxW = Math.max(0, innerW);
   const boxH = Math.max(0, innerH);
   const mode = (n, axis) => item2(n)[axis] ?? "fixed";
@@ -9372,7 +9407,7 @@ function layoutCore(frame, sized) {
     }
   };
   if (!row2) for (const k of flow) wrapRoom(k);
-  let crossPos = row2 ? pad.top : pad.left;
+  let crossPos = row2 ? pad2.top : pad2.left;
   let maxMain = 0;
   for (const line of lines) {
     const fills = line.filter((k) => mode(k, mainKey) === "fill");
@@ -9398,7 +9433,7 @@ function layoutCore(frame, sized) {
     maxMain = Math.max(maxMain, total);
     const free = hugMain ? 0 : innerMain - total;
     let gap = L2.gap;
-    let pos = row2 ? pad.left : pad.top;
+    let pos = row2 ? pad2.left : pad2.top;
     const autos = line.reduce((t2, k) => t2 + (autoStart(k) ? 1 : 0) + (autoEnd(k) ? 1 : 0), 0);
     const share = autos && !hugMain ? Math.max(0, free) / autos : 0;
     if (!hugMain && !autos) {
@@ -9418,9 +9453,9 @@ function layoutCore(frame, sized) {
     }
     crossPos += lineCross + lineGap;
   }
-  const usedCross = lines.length ? crossPos - lineGap - (row2 ? pad.top : pad.left) : 0;
-  if (hugW && !sized.width) set(frame, "width", row2 ? maxMain + pad.left + pad.right : usedCross + pad.left + pad.right);
-  if (hugH && !sized.height) set(frame, "height", row2 ? usedCross + pad.top + pad.bottom : maxMain + pad.top + pad.bottom);
+  const usedCross = lines.length ? crossPos - lineGap - (row2 ? pad2.top : pad2.left) : 0;
+  if (hugW && !sized.width) set(frame, "width", row2 ? maxMain + pad2.left + pad2.right : usedCross + pad2.left + pad2.right);
+  if (hugH && !sized.height) set(frame, "height", row2 ? usedCross + pad2.top + pad2.bottom : maxMain + pad2.top + pad2.bottom);
   placeAbsolute();
   return changed;
 }
@@ -9556,7 +9591,7 @@ function gridContentSize(frame, flow, axis, depth) {
 }
 function layoutGrid(frame, flow, grid, o) {
   const L2 = frame.layout;
-  const pad = L2.padding;
+  const pad2 = L2.padding;
   const { set } = o;
   const g = gridPass(frame, flow, grid, o.hugW ? void 0 : o.innerW, o.hugH ? void 0 : o.innerH);
   const sum2 = (v) => v.reduce((t2, x) => t2 + x, 0);
@@ -9565,8 +9600,8 @@ function layoutGrid(frame, flow, grid, o) {
   const freeW = o.hugW ? 0 : o.innerW - totalW;
   const freeH = o.hugH ? 0 : o.innerH - totalH;
   let colGap = g.colGap;
-  let x0 = pad.left;
-  let y0 = pad.top;
+  let x0 = pad2.left;
+  let y0 = pad2.top;
   if (grid.justifyContent === "center") x0 += freeW / 2;
   else if (grid.justifyContent === "space-between" && g.cols.length > 1) colGap += freeW / (g.cols.length - 1);
   if (grid.alignContent === "center") y0 += freeH / 2;
@@ -9593,8 +9628,8 @@ function layoutGrid(frame, flow, grid, o) {
     set(c2.k, "x", w.from + m.left + at(grid.justifyItems, innerCellW - c2.k.width));
     set(c2.k, "y", h.from + m.top + at(grid.alignItems, innerCellH - c2.k.height));
   }
-  if (o.hugW) set(frame, "width", totalW + pad.left + pad.right);
-  if (o.hugH) set(frame, "height", totalH + pad.top + pad.bottom);
+  if (o.hugW) set(frame, "width", totalW + pad2.left + pad2.right);
+  if (o.hugH) set(frame, "height", totalH + pad2.top + pad2.bottom);
 }
 const SETTLE_PASSES = 24;
 function relayoutTree(nodes, depth = 0, budget2, ownerW) {
@@ -9623,6 +9658,9 @@ function countLayoutFrames(nodes) {
     count2 += countLayoutFrames(n.children);
   }
   return count2;
+}
+function converterExpressions(list2) {
+  return (list2 ?? []).flatMap((c2) => c2.type === "expr" ? [c2.expr] : []);
 }
 const PLAYER_SCOPE_HINTS = {
   reducedMotion: { type: "true/false", hint: "The viewer's device asks for less motion" },
@@ -9804,6 +9842,90 @@ function runsPatch(runs) {
   return { text: runsText(norm), runs: isPlainRuns(norm) ? void 0 : norm };
 }
 FORMULA_HELPERS.fileSize;
+const NAMED = {
+  black: [0, 0, 0],
+  white: [255, 255, 255],
+  red: [255, 0, 0],
+  green: [0, 128, 0],
+  blue: [0, 0, 255],
+  yellow: [255, 255, 0],
+  orange: [255, 165, 0],
+  purple: [128, 0, 128],
+  gray: [128, 128, 128],
+  grey: [128, 128, 128],
+  silver: [192, 192, 192],
+  navy: [0, 0, 128],
+  teal: [0, 128, 128],
+  maroon: [128, 0, 0],
+  lime: [0, 255, 0],
+  aqua: [0, 255, 255],
+  cyan: [0, 255, 255],
+  magenta: [255, 0, 255],
+  fuchsia: [255, 0, 255],
+  pink: [255, 192, 203],
+  brown: [165, 42, 42]
+};
+function toRgba(input) {
+  if (typeof input !== "string") return null;
+  const s = input.trim().toLowerCase();
+  if (!s || /^(var|calc|env|color-mix|currentcolor)/.test(s)) return null;
+  const named2 = NAMED[s];
+  if (named2) return [named2[0], named2[1], named2[2], 1];
+  const hsl = /^hsla?\(\s*([\d.+-]+)(?:deg)?[\s,]+([\d.]+)%[\s,]+([\d.]+)%(?:[\s,/]+([\d.]+)(%?))?\s*\)$/.exec(s);
+  if (hsl) {
+    const h = (parseFloat(hsl[1]) % 360 + 360) % 360 / 360;
+    const sat = Math.min(1, parseFloat(hsl[2]) / 100);
+    const l = Math.min(1, parseFloat(hsl[3]) / 100);
+    const a = hsl[4] === void 0 ? 1 : hsl[5] ? parseFloat(hsl[4]) / 100 : parseFloat(hsl[4]);
+    const q = l < 0.5 ? l * (1 + sat) : l + sat - l * sat;
+    const p = 2 * l - q;
+    const f2 = (t2) => {
+      t2 = (t2 + 1) % 1;
+      const v = t2 < 1 / 6 ? p + (q - p) * 6 * t2 : t2 < 1 / 2 ? q : t2 < 2 / 3 ? p + (q - p) * (2 / 3 - t2) * 6 : p;
+      return Math.round(v * 255);
+    };
+    return [f2(h + 1 / 3), f2(h), f2(h - 1 / 3), Number.isNaN(a) ? 1 : a];
+  }
+  const c2 = parseColor(s);
+  if (!c2 || c2.some((v) => Number.isNaN(v))) return null;
+  return c2;
+}
+const cyrb53 = (str2) => {
+  let h1 = 3735928559, h2 = 1103547991;
+  for (let i = 0; i < str2.length; i++) {
+    let ch = str2.charCodeAt(i);
+    h1 = Math.imul(h1 ^ ch, 2654435761);
+    h2 = Math.imul(h2 ^ ch, 1597334677);
+  }
+  h1 = Math.imul(h1 ^ h1 >>> 16, 2246822507) ^ Math.imul(h2 ^ h2 >>> 13, 3266489909);
+  h2 = Math.imul(h2 ^ h2 >>> 16, 2246822507) ^ Math.imul(h1 ^ h1 >>> 13, 3266489909);
+  return 4294967296 * (2097151 & h2) + (h1 >>> 0);
+};
+const stable = (value) => JSON.stringify(value, (key, v) => v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, v[k]])) : v);
+const hashOf = (value) => cyrb53(stable(value)).toString(36);
+const LOCAL_KEYS = ["canvasX", "canvasY", "canvasHidden", "guides", "grid", "publish", "library", "source"];
+const hashArtboard = (ab) => hashOf(Object.fromEntries(Object.entries(ab).filter(([k]) => !LOCAL_KEYS.includes(k))));
+const instanceTargets = (ab) => {
+  let found = /* @__PURE__ */ new Set(), walk2 = (list2) => {
+    for (let n of list2 || []) {
+      if (n.type === "instance" && n.artboardId) found.add(n.artboardId);
+      if (Array.isArray(n.children)) walk2(n.children);
+    }
+  };
+  walk2(ab.children);
+  if (ab.master) found.add(ab.master);
+  return [...found];
+};
+const closureOf = (artboards, rootId) => {
+  let byId2 = new Map(artboards.map((a) => [a.id, a])), order = [], queue = [rootId];
+  while (queue.length) {
+    let id = queue.shift(), ab = byId2.get(id);
+    if (!ab || order.includes(id)) continue;
+    order.push(id);
+    queue.push(...instanceTargets(ab));
+  }
+  return order;
+};
 var react = { exports: {} };
 var react_production_min = {};
 /**
@@ -12084,6 +12206,304 @@ function plainParam(kind, p, technical = technicalWording()) {
     }))
   };
 }
+const IDENT = /[A-Za-z_$][\w$]*/g;
+const STRING = /"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'/g;
+const STRING_BODY = /"((?:[^"\\\n]|\\.)*)"|'((?:[^'\\\n]|\\.)*)'|`((?:[^`\\]|\\.)*)`/g;
+function exprIdents(src) {
+  const out = /* @__PURE__ */ new Set();
+  const clean2 = src.replace(STRING, '""');
+  for (const m of clean2.matchAll(/(?<![\w$.])[A-Za-z_$][\w$]*/g)) out.add(m[0]);
+  for (const m of clean2.matchAll(/(?<![\w$.])data\s*\.\s*([A-Za-z_$][\w$]*)/g)) out.add(m[1]);
+  return out;
+}
+function codeNames(src) {
+  const idents = /* @__PURE__ */ new Set();
+  const strings = /* @__PURE__ */ new Set();
+  for (const m of src.matchAll(IDENT)) idents.add(m[0]);
+  for (const m of src.matchAll(STRING_BODY)) {
+    const s = m[1] ?? m[2] ?? m[3] ?? "";
+    if (s) strings.add(s);
+  }
+  return { idents, strings };
+}
+function templateSlots(text2) {
+  if (!text2 || !text2.includes("{")) return [];
+  const out = [];
+  for (const m of text2.matchAll(/\{\{|\}\}|\{([^{}]+)\}/g)) if (m[1]) out.push(m[1]);
+  return out;
+}
+const paintAsset = (p) => p && p.type === "image" && p.assetId ? p.assetId : null;
+function analyzeUsage(project) {
+  const items = /* @__PURE__ */ new Map();
+  const key = (kind, id) => `${kind}:${id}`;
+  const missing = [];
+  const seen = /* @__PURE__ */ new Set();
+  const add = (kind, id, name, extra = {}) => {
+    const item2 = { kind, id, name, usedBy: [], unused: false, ...extra };
+    items.set(key(kind, id), item2);
+    return item2;
+  };
+  const sourceKey = (s) => `${s.type}:${s.id}`;
+  const use = (kind, id, by, how, loose = false) => {
+    const item2 = items.get(key(kind, id));
+    if (!item2) return false;
+    const k = `${key(kind, id)}|${sourceKey(by)}|${how}`;
+    if (seen.has(k)) return true;
+    seen.add(k);
+    item2.usedBy.push(loose ? { by, how, loose } : { by, how });
+    return true;
+  };
+  const useId = (kind, id, by, how) => {
+    if (typeof id !== "string" || !id) return;
+    if (!use(kind, id, by, how)) missing.push({ by, what: kind, ref: id, how });
+  };
+  for (const ab of project.artboards) add("artboard", ab.id, ab.name);
+  for (const a of project.assets) add("asset", a.id, a.name);
+  for (const v of project.variables) add("variable", v.id, variableLabel(v));
+  for (const d of project.dataSources) add("data", d.id, d.name);
+  for (const s of project.scripts) add("script", s.id, s.name);
+  for (const ab of project.artboards) for (const t2 of ab.timelines) add("timeline", t2.id, t2.name, { artboardId: ab.id, artboardName: ab.name });
+  const varByName = new Map(project.variables.map((v) => [v.name, v]));
+  const dataByName = new Map(project.dataSources.map((d) => [d.name, d]));
+  const abByName = new Map(project.artboards.map((a) => [a.name, a]));
+  const timelinesByName = /* @__PURE__ */ new Map();
+  for (const ab of project.artboards) for (const t2 of ab.timelines) timelinesByName.set(t2.name, [...timelinesByName.get(t2.name) ?? [], t2]);
+  const useExpr = (expr, by, how, loose = false) => {
+    if (!expr || !expr.trim()) return;
+    for (const name of exprIdents(expr)) {
+      const v = varByName.get(name);
+      if (v) use("variable", v.id, by, how, loose);
+      const d = dataByName.get(name);
+      if (d) use("data", d.id, by, how, loose);
+    }
+  };
+  const useCode = (code, by, how) => {
+    if (!code || !code.trim()) return;
+    const { idents, strings } = codeNames(code);
+    for (const name of idents) {
+      const v = varByName.get(name);
+      if (v) use("variable", v.id, by, how, true);
+      const d = dataByName.get(name);
+      if (d) use("data", d.id, by, how, true);
+    }
+    for (const s of strings) {
+      for (const t2 of timelinesByName.get(s) ?? []) use("timeline", t2.id, by, how, true);
+      use("timeline", s, by, how, true);
+      const ab = abByName.get(s);
+      if (ab) use("artboard", ab.id, by, how, true);
+      use("artboard", s, by, how, true);
+      use("asset", s, by, how, true);
+      const v = varByName.get(s);
+      if (v) use("variable", v.id, by, how, true);
+      const d = dataByName.get(s);
+      if (d) use("data", d.id, by, how, true);
+    }
+  };
+  const projectSrc = { type: "project", id: "settings", name: "Project settings" };
+  if (project.settings.startArtboardId) use("artboard", project.settings.startArtboardId, projectSrc, "start artboard");
+  useId("variable", project.settings.captions?.textVar, projectSrc, "caption text");
+  for (const f2 of project.fonts) {
+    if (f2.assetId) useId("asset", f2.assetId, { type: "font", id: f2.family, name: f2.family }, "font file");
+  }
+  for (const v of project.variables) if (v.formula) useExpr(v.formula, { type: "project", id: v.id, name: `Variable ${variableLabel(v)}` }, "formula");
+  for (const d of project.dataSources) {
+    const by = { type: "data", id: d.id, name: d.name };
+    if (d.source === "asset" && d.assetId) useId("asset", d.assetId, by, "data file");
+  }
+  for (const s of project.scripts) {
+    const by = { type: "script", id: s.id, name: s.name };
+    if (s.runOnStart) use("script", s.id, by, "runs on start");
+    useCode(s.code, by, "script code");
+  }
+  for (const ab of project.artboards) {
+    const abSrc = { type: "artboard", id: ab.id, name: ab.name };
+    if (ab.master) useId("artboard", ab.master, abSrc, "page master");
+    const nodeById = /* @__PURE__ */ new Map();
+    const walkAll = (list22) => {
+      for (const n of list22) {
+        nodeById.set(n.id, n);
+        if (isContainer(n)) walkAll(n.children);
+      }
+    };
+    walkAll(ab.children);
+    const layerSrc = (n) => ({ type: "layer", artboardId: ab.id, artboardName: ab.name, id: n.id, name: n.name, nodeType: n.type });
+    const useLayer = (id, by, how) => {
+      if (typeof id !== "string" || !id) return;
+      const n = nodeById.get(id);
+      if (!n) {
+        missing.push({ by, what: "layer", ref: id, how });
+        return;
+      }
+      if (!items.has(key("layer", id))) add("layer", id, n.name, { artboardId: ab.id, artboardName: ab.name });
+      use("layer", id, by, how);
+    };
+    const bg = paintAsset(ab.background);
+    if (bg) useId("asset", bg, abSrc, "background image");
+    const visit = (list22) => {
+      for (const n of list22) {
+        const by = layerSrc(n);
+        const any = n;
+        useId("asset", n.cursorImage, by, "cursor image");
+        for (const f2 of [any.fill, ...Array.isArray(any.fills) ? any.fills : []]) {
+          const fill = paintAsset(f2);
+          if (fill) useId("asset", fill, by, "fill image");
+        }
+        for (const s of [any.stroke, ...Array.isArray(any.strokes) ? any.strokes : []]) {
+          const stroke2 = paintAsset(s?.paint);
+          if (stroke2) useId("asset", stroke2, by, "stroke image");
+        }
+        if (n.type === "image") useId("asset", n.assetId, by, "image");
+        if (n.type === "video") useId("asset", n.assetId, by, "video");
+        if (n.type === "animation") useId("asset", n.assetId, by, "Frameling animation");
+        if (n.type === "draw") useCode(n.code, by, "script layer code");
+        for (const u of (n.type === "shader" ? n.uniforms : n.type === "image" ? n.shaderFilter?.uniforms : void 0) ?? []) if (u.type === "image" && typeof u.value === "string" && u.value) useId("asset", u.value, by, "shader image");
+        if (n.type === "chart" && n.data.trim()) useExpr(n.data, by, "chart data");
+        if (n.type === "chart") {
+          for (const t2 of [n.prefix, n.suffix]) if (t2) for (const e of templateSlots(t2)) useExpr(e, by, "chart prefix or suffix");
+        }
+        if (n.type === "connector") {
+          for (const e of [n.from, n.to]) {
+            const l = e?.layer;
+            if (typeof l === "string") useLayer(l, by, "connector end");
+            else if (l && typeof l.repeat === "string") {
+              useLayer(l.repeat, by, "connector end");
+              if (l.index?.trim()) useExpr(l.index, by, "connector copy");
+            }
+          }
+          if (n.label) for (const e of templateSlots(n.label)) useExpr(e, by, "connector label");
+        }
+        if (n.type === "progress" && n.valueText) for (const e of templateSlots(n.valueText)) useExpr(e, by, "spoken value template");
+        const tied = n.type === "input" && (n.bindingModes?.value === "out" || n.bindingModes?.value === "both") ? n.bindings?.value?.trim() : "";
+        if (tied && !varByName.has(tied)) missing.push({ by, what: "variable", ref: tied, how: "input bound to variable" });
+        if (n.type === "instance") {
+          useId("artboard", n.artboardId, by, "instance of artboard");
+          for (const name of Object.keys(n.inputs ?? {})) {
+            const v = varByName.get(name);
+            if (v) use("variable", v.id, by, "instance input");
+          }
+        }
+        for (const [prop, expr] of Object.entries(n.bindings ?? {})) useExpr(expr, by, `binding on ${prop}`);
+        for (const [prop, list3] of Object.entries(n.converters ?? {})) for (const expr of converterExpressions(list3)) useExpr(expr, by, `converter on ${prop}`);
+        if (isContainer(n) && n.repeat?.items) useExpr(n.repeat.items, by, "repeater items");
+        if (isContainer(n) && n.repeat?.select?.variable) useId("variable", n.repeat.select.variable, by, "repeater selection");
+        if (n.type === "text" || n.type === "link") for (const e of templateSlots(n.text)) useExpr(e, by, "text template");
+        if (n.type === "text") {
+          for (const r3 of n.runs ?? []) if (r3.link?.url) for (const e of templateSlots(r3.link.url)) useExpr(e, by, "link template");
+        }
+        if (n.type === "button") for (const e of templateSlots(n.label)) useExpr(e, by, "label template");
+        if (n.type === "link") for (const e of templateSlots(n.href)) useExpr(e, by, "link template");
+        if (n.link?.url) for (const e of templateSlots(n.link.url)) useExpr(e, by, "link template");
+        for (const c2 of n.constraints ?? []) useLayer(c2.target, by, `${c2.type} constraint target`);
+        for (const b of (n.type === "path" ? n.skin : n.type === "image" ? n.mesh?.skin : null)?.bones ?? []) useLayer(b.bone, by, "skin bone");
+        if (isContainer(n)) visit(n.children);
+      }
+    };
+    visit(ab.children);
+    for (const t2 of ab.timelines) {
+      const by = { type: "timeline", artboardId: ab.id, artboardName: ab.name, id: t2.id, name: t2.name };
+      if (t2.autoplay) use("timeline", t2.id, by, "autoplays");
+      for (const tr of t2.tracks) useLayer(tr.nodeId, by, `track ${tr.prop}`);
+      for (const a of t2.audio ?? []) useId("asset", a.assetId, by, "sound on a timeline");
+    }
+    for (const b of ab.blends ?? []) {
+      const by = { type: "blend", artboardId: ab.id, artboardName: ab.name, id: b.id, name: b.name || "Blend" };
+      if (b.mode === "1d") useId("variable", b.variable, by, "blend input");
+      for (const e of b.entries) {
+        useId("timeline", e.timeline, by, "blend entry");
+        if (b.mode !== "1d") useId("variable", e.weightVariable, by, "blend weight");
+      }
+    }
+    for (const j of ab.joysticks ?? []) {
+      const by = { type: "joystick", artboardId: ab.id, artboardName: ab.name, id: j.id, name: j.name || "Joystick" };
+      useId("timeline", j.xTimeline, by, "joystick x");
+      useId("timeline", j.yTimeline, by, "joystick y");
+      useLayer(j.handle, by, "joystick handle");
+      useExpr(j.x, by, "joystick x expression");
+      if (j.y) useExpr(j.y, by, "joystick y expression");
+    }
+    for (const ln of ab.logic.nodes) {
+      const def = CATALOG_BY_KIND[ln.kind];
+      const by = { type: "logic", artboardId: ab.id, artboardName: ab.name, id: ln.id, name: def ? nodeLabel(def) : ln.kind };
+      for (const p of def?.params ?? []) {
+        const value = ln.params[p.key];
+        if (value === void 0 || value === null || value === "") continue;
+        const how = nodeLabel(def);
+        switch (p.type) {
+          case "node":
+            useLayer(value, by, how);
+            break;
+          case "timeline":
+            useId("timeline", value, by, how);
+            break;
+          case "variable":
+            useId("variable", value, by, how);
+            break;
+          case "variables":
+            for (const id of Array.isArray(value) ? value : []) useId("variable", id, by, how);
+            break;
+          case "script":
+            useId("script", value, by, how);
+            break;
+          case "asset":
+            useId("asset", value, by, how);
+            break;
+          case "artboard": {
+            const s = String(value);
+            const target = items.has(key("artboard", s)) ? s : abByName.get(s)?.id;
+            if (target) use("artboard", target, by, how);
+            else missing.push({ by, what: "artboard", ref: s, how });
+            break;
+          }
+          case "data": {
+            const s = String(value);
+            const target = items.has(key("data", s)) ? s : dataByName.get(s)?.id;
+            if (target) use("data", target, by, how);
+            else missing.push({ by, what: "data", ref: s, how });
+            break;
+          }
+          case "expr":
+            useExpr(String(value), by, how);
+            break;
+          default:
+            if (ln.kind === "action.code" && p.key === "code") useCode(String(value), by, "inline code");
+        }
+      }
+    }
+  }
+  const unusedAssets = [...items.values()].filter((i) => i.kind === "asset" && !i.usedBy.length);
+  if (unusedAssets.length) {
+    const raw = JSON.stringify({ artboards: project.artboards, scripts: project.scripts, variables: project.variables, dataSources: project.dataSources, fonts: project.fonts, settings: project.settings });
+    for (const a of unusedAssets) {
+      if (raw.includes(a.id)) use("asset", a.id, projectSrc, "mentioned in the document", true);
+    }
+  }
+  for (const w of liveWriters(project)) {
+    const said = CATALOG.find((d) => d.label === w.label);
+    const shown = said ? nodeLabel(said) : w.label;
+    missing.push({ by: { type: "logic", artboardId: w.artboardId, artboardName: w.artboardName, id: w.nodeId, name: shown }, what: "variable", ref: w.variable.name, how: shown, problem: `writes ${w.variable.name}, a live variable that is worked out from its formula, so it does nothing` });
+  }
+  for (const v of planLive(project).cyclic) {
+    missing.push({ by: { type: "project", id: v.id, name: `Variable ${variableLabel(v)}` }, what: "variable", ref: v.name, how: "live formula", problem: `${v.name} reads itself, or live variables that read it, so it stays at its starting value` });
+  }
+  const list2 = (kind) => [...items.values()].filter((i) => i.kind === kind);
+  const mark = (arr2) => {
+    for (const i of arr2) i.unused = i.usedBy.length === 0;
+    return arr2;
+  };
+  const report = {
+    artboards: mark(list2("artboard")),
+    assets: mark(list2("asset")),
+    variables: mark(list2("variable")),
+    dataSources: mark(list2("data")),
+    scripts: mark(list2("script")),
+    timelines: mark(list2("timeline")),
+    layers: list2("layer"),
+    missing,
+    unusedCount: 0
+  };
+  report.unusedCount = [report.artboards, report.assets, report.variables, report.dataSources, report.scripts, report.timelines].reduce((n, a) => n + a.filter((i) => i.unused).length, 0);
+  return report;
+}
 const PURPLE = "#3c2d4d";
 const GOLD = "#ffb448";
 const INK$3 = "#2d2d2d";
@@ -12132,11 +12552,250 @@ const HIGH_CONTRAST = {
   tokens: { background: "#000000", surface: "#000000", surfaceMuted: "#1e1e1e", text: WHITE, muted: WHITE, border: WHITE, divider: WHITE, primary: GOLD, button: GOLD, onButton: "#000000", onPrimary: "#000000", focus: WHITE, link: "#9fd1ff", success: "#8fe388", successSurface: "#000000", error: "#ff9b9b", errorSurface: "#000000", warning: GOLD, warningSurface: "#000000" },
   brand: { gradientStart: "#000000", gradientEnd: "#000000", onGradient: WHITE, deep: "#000000", onDeep: WHITE, accent: GOLD, warm: "#000000", logoMark: GOLD, logoText: WHITE, logoMarkOnLight: GOLD, logoTextOnLight: WHITE, scrim: CLEAR, accentButton: "#000000", onAccentButton: WHITE }
 };
+function colourKey(input, project) {
+  if (typeof input !== "string") return null;
+  let value = input;
+  if (isTokenRef(value)) {
+    return null;
+  }
+  const c2 = toRgba(value);
+  if (!c2 || c2[3] === 0) return null;
+  const hex = (n) => Math.max(0, Math.min(255, Math.round(n))).toString(16).padStart(2, "0");
+  return `#${hex(c2[0])}${hex(c2[1])}${hex(c2[2])}`;
+}
+const firstFamily = (stack2) => {
+  const m = /^\s*(?:"([^"]*)"|'([^']*)'|([^,]*))/.exec(stack2 ?? "");
+  return (m?.[1] ?? m?.[2] ?? m?.[3] ?? "").trim();
+};
+const familyKey = (f2) => firstFamily(f2).toLowerCase();
+function kitPalette(snap) {
+  const colors = /* @__PURE__ */ new Set();
+  const fonts = /* @__PURE__ */ new Set();
+  for (const c2 of snap.styles.colors) {
+    const k = colourKey(c2.color);
+    if (k) colors.add(k);
+  }
+  for (const t2 of snap.styles.texts) {
+    const k = colourKey(t2.color);
+    if (k) colors.add(k);
+    if (t2.fontFamily) fonts.add(familyKey(t2.fontFamily));
+  }
+  for (const f2 of snap.fonts) if (f2.family) fonts.add(familyKey(f2.family));
+  return { colors: [...colors].sort(), fonts: [...fonts].sort() };
+}
+function linkedArtboards(project, libraryId) {
+  return project.artboards.filter((a) => a.library && (!libraryId || a.library.libraryId === libraryId));
+}
+function idMapOf(project, libraryId) {
+  return new Map(linkedArtboards(project, libraryId).map((a) => [a.library.componentId, a.id]));
+}
+function remapStrings(value, map) {
+  if (typeof value === "string") return map.get(value) ?? value;
+  if (Array.isArray(value)) return value.map((v) => remapStrings(v, map));
+  if (value && typeof value === "object") {
+    const out = {};
+    for (const [k, v] of Object.entries(value)) out[k] = remapStrings(v, map);
+    return out;
+  }
+  return value;
+}
 function walkNodes(list2, fn) {
   for (const n of list2) {
     fn(n);
     if (isContainer(n)) walkNodes(n.children, fn);
   }
+}
+function neededBy(snap, ids) {
+  const artboards = snap.artboards.filter((a) => ids.includes(a.id));
+  const synth = {
+    ...createProject("library"),
+    artboards,
+    variables: snap.variables,
+    dataSources: snap.dataSources,
+    assets: snap.assets,
+    fonts: snap.fonts,
+    scripts: []
+  };
+  const report = analyzeUsage(synth);
+  const usedVars = new Set(report.variables.filter((v) => v.usedBy.length).map((v) => v.id));
+  const usedData = new Set(report.dataSources.filter((v) => v.usedBy.length).map((v) => v.id));
+  const text2 = JSON.stringify(artboards);
+  const variables2 = snap.variables.filter((v) => usedVars.has(v.id));
+  const dataSources = snap.dataSources.filter((d) => usedData.has(d.id));
+  const fonts = snap.fonts.filter((f2) => text2.includes(JSON.stringify(f2.family)));
+  const assetText = JSON.stringify([artboards, fonts, dataSources]);
+  const assets = snap.assets.filter((a) => assetText.includes(`"${a.id}"`));
+  return { variables: variables2, dataSources, fonts, assets };
+}
+function missingAssets(project, snap, componentIds2) {
+  const ids = unionClosure(snap, componentIds2);
+  const have = new Set(project.assets.map((a) => a.id));
+  return neededBy(snap, ids).assets.map((a) => a.id).filter((id) => !have.has(id));
+}
+function unionClosure(snap, componentIds2) {
+  const out = [];
+  for (const c2 of componentIds2) for (const id of closureOf(snap.artboards, c2)) if (!out.includes(id)) out.push(id);
+  return out;
+}
+function applyComponents(draft, libraryId, snap, componentIds2) {
+  const ids = unionClosure(snap, componentIds2);
+  const idMap = idMapOf(draft, libraryId);
+  for (const id of ids) if (!idMap.has(id)) idMap.set(id, uid("ab"));
+  const styleMap = styleIdMap(draft, libraryId);
+  const componentById = new Map(snap.components.map((c2) => [c2.id, c2]));
+  const internalById = new Map(snap.internals.map((c2) => [c2.id, c2]));
+  const result2 = { ids: {}, added: [] };
+  const use = draft.libraries?.find((l) => l.id === libraryId);
+  const brand = snap.brand === void 0 ? !!use?.brand : snap.brand;
+  let right = draft.artboards.reduce((m, a) => Math.max(m, a.canvasX + a.width), 0);
+  for (const id of ids) {
+    const src = snap.artboards.find((a) => a.id === id);
+    if (!src) continue;
+    const copy = remapStrings(JSON.parse(JSON.stringify(src)), idMap);
+    walkNodes(copy.children, (n) => {
+      if (!n.styleRefs) return;
+      const refs = {};
+      for (const part of ["fill", "stroke", "color", "text"]) {
+        const local = n.styleRefs[part] ? styleMap.get(n.styleRefs[part]) : void 0;
+        if (local) refs[part] = local;
+      }
+      if (Object.keys(refs).length) n.styleRefs = refs;
+      else delete n.styleRefs;
+    });
+    const comp = componentById.get(id);
+    const hash = comp?.hash ?? internalById.get(id)?.hash ?? hashArtboard(src);
+    copy.library = { libraryId, componentId: id, version: snap.version, hash, ...comp ? {} : { internal: true }, ...brand ? { brand: true } : {} };
+    const localId = idMap.get(id);
+    const at = draft.artboards.findIndex((a) => a.id === localId);
+    if (at >= 0) {
+      const old = draft.artboards[at];
+      copy.canvasX = old.canvasX;
+      copy.canvasY = old.canvasY;
+      if (old.canvasHidden) copy.canvasHidden = true;
+      if (brand) keepEditableText(old, copy);
+      draft.artboards[at] = copy;
+    } else {
+      copy.canvasX = right + 100;
+      copy.canvasY = 0;
+      right = copy.canvasX + copy.width;
+      draft.artboards.push(copy);
+      result2.added.push(localId);
+    }
+    if (comp) result2.ids[id] = localId;
+  }
+  const need = neededBy(snap, ids);
+  for (const v of need.variables) if (!draft.variables.some((x) => x.name === v.name)) draft.variables.push(JSON.parse(JSON.stringify(v)));
+  for (const d of need.dataSources) if (!draft.dataSources.some((x) => x.name === d.name)) draft.dataSources.push(JSON.parse(JSON.stringify(d)));
+  for (const f2 of need.fonts) if (!draft.fonts.some((x) => x.family === f2.family && x.source === f2.source)) draft.fonts.push(JSON.parse(JSON.stringify(f2)));
+  for (const a of need.assets) if (!draft.assets.some((x) => x.id === a.id)) draft.assets.push(JSON.parse(JSON.stringify(a)));
+  return result2;
+}
+function keepEditableText(old, copy) {
+  const was = /* @__PURE__ */ new Map();
+  walkNodes(old.children, (n) => void was.set(n.id, n));
+  walkNodes(copy.children, (n) => {
+    const prev = was.get(n.id);
+    if (n.type !== "text" || !n.brandEditable || prev?.type !== "text") return;
+    n.text = prev.text;
+    if (prev.runs) n.runs = JSON.parse(JSON.stringify(prev.runs));
+    else delete n.runs;
+  });
+}
+function addLibrary(draft, info, snap) {
+  draft.libraries ??= [];
+  let use = draft.libraries.find((l) => l.id === info.id);
+  if (use) {
+    use.name = info.name;
+    use.version = snap.version;
+  } else draft.libraries.push(use = { id: info.id, name: info.name, version: snap.version });
+  setBrand(draft, info.id, info.brand ?? snap.brand ?? !!use.brand, snap);
+  syncLibraryStyles(draft, info.id, snap.styles);
+}
+function setBrand(draft, libraryId, brand, snap) {
+  const use = draft.libraries?.find((l) => l.id === libraryId);
+  if (use) {
+    if (brand) use.brand = kitPalette(snap);
+    else delete use.brand;
+  }
+  for (const a of draft.artboards) {
+    if (a.library?.libraryId !== libraryId) continue;
+    if (brand) a.library.brand = true;
+    else delete a.library.brand;
+  }
+}
+function makeInstance(project, hostId, artboardId, at) {
+  const host = project.artboards.find((a) => a.id === hostId);
+  const target = project.artboards.find((a) => a.id === artboardId);
+  if (!host || !target) return null;
+  return createNode("instance", {
+    name: target.name,
+    artboardId,
+    width: target.width,
+    height: target.height,
+    x: Math.round((host.width - target.width) / 2),
+    y: Math.round((host.height - target.height) / 2)
+  });
+}
+function startFromBrandKit(draft, info, snap, hostId) {
+  addLibrary(draft, info, snap);
+  const wanted = snap.components.filter((c2) => snap.artboards.find((a) => a.id === c2.id)?.brandPlace);
+  const host = draft.artboards.find((a) => hostId ? a.id === hostId : !a.library);
+  if (!wanted.length || !host || host.library) return [];
+  const applied = applyComponents(draft, info.id, snap, wanted.map((c2) => c2.id));
+  for (const id of applied.added) {
+    const ab = draft.artboards.find((a) => a.id === id);
+    if (ab) ab.canvasHidden = true;
+  }
+  const placed = [];
+  for (const c2 of wanted) {
+    const localId = applied.ids[c2.id];
+    const node = localId ? makeInstance(draft, host.id, localId) : null;
+    if (!node) continue;
+    const fit = Math.min(1, host.width / node.width, host.height / node.height);
+    node.width = Math.round(node.width * fit * 100) / 100;
+    node.height = Math.round(node.height * fit * 100) / 100;
+    const where2 = snap.artboards.find((a) => a.id === c2.id).brandPlace;
+    const right = host.width - node.width;
+    const bottom = host.height - node.height;
+    const centre = Math.round(right / 2);
+    const at = {
+      top: [centre, 0],
+      bottom: [centre, bottom],
+      "top-left": [0, 0],
+      "top-right": [right, 0],
+      "bottom-left": [0, bottom],
+      "bottom-right": [right, bottom],
+      center: [centre, Math.round(bottom / 2)]
+    };
+    [node.x, node.y] = at[where2] ?? at.center;
+    host.children.push(node);
+    placed.push(node.id);
+  }
+  return placed;
+}
+function styleIdMap(project, libraryId) {
+  const m = /* @__PURE__ */ new Map();
+  for (const s of [...project.styles?.colors ?? [], ...project.styles?.texts ?? []]) if (s.library?.libraryId === libraryId) m.set(s.library.styleId, s.id);
+  return m;
+}
+function syncLibraryStyles(draft, libraryId, styles) {
+  draft.styles ??= { colors: [], texts: [] };
+  const mine = draft.styles;
+  const merge = (have, from) => {
+    const out = [];
+    for (const s of have) if (!s.library || s.library.libraryId !== libraryId) out.push(s);
+    for (const s of from) {
+      const was = have.find((x) => x.library?.libraryId === libraryId && x.library.styleId === s.id);
+      const copy = { ...JSON.parse(JSON.stringify(s)), id: was?.id ?? uid("st"), library: { libraryId, styleId: s.id } };
+      delete copy.token;
+      const mine2 = was?.token;
+      out.push(mine2 ? { ...copy, token: mine2 } : copy);
+    }
+    return out;
+  };
+  mine.colors = merge(mine.colors, styles.colors);
+  mine.texts = merge(mine.texts, styles.texts);
+  syncNodeStyles(draft);
 }
 const TEXT_KEYS = ["fontFamily", "fontSize", "fontWeight", "fontStyle", "lineHeight", "letterSpacing"];
 const styleColor = (s) => s.token ? `token:${s.token}` : s.color;
@@ -12216,7 +12875,7 @@ function lookFor(themes) {
   }
   return out;
 }
-const solid$6 = (color) => ({ type: "solid", color });
+const solid$7 = (color) => ({ type: "solid", color });
 function lookDefaults(project, type) {
   if (!hasTokens(project.themes)) return {};
   const l = lookFor(project.themes);
@@ -12225,25 +12884,25 @@ function lookDefaults(project, type) {
     case "ellipse":
     case "polygon":
     case "star":
-      return { fill: solid$6(l.surfaceMuted) };
+      return { fill: solid$7(l.surfaceMuted) };
     case "path":
-      return { stroke: { paint: solid$6(l.text), width: 2 } };
+      return { stroke: { paint: solid$7(l.text), width: 2 } };
     case "text":
       return { color: l.text };
     case "frame":
-      return { fill: solid$6(l.background) };
+      return { fill: solid$7(l.background) };
     case "button":
-      return { fill: solid$6(l.button), color: l.onButton };
+      return { fill: solid$7(l.button), color: l.onButton };
     case "input":
-      return { fill: solid$6(l.background), stroke: { paint: solid$6(l.border), width: 1 }, color: l.text };
+      return { fill: solid$7(l.background), stroke: { paint: solid$7(l.border), width: 1 }, color: l.text };
     case "link":
       return { color: l.link };
     case "progress":
-      return { fill: solid$6(l.surfaceMuted), barFill: solid$6(l.button) };
+      return { fill: solid$7(l.surfaceMuted), barFill: solid$7(l.button) };
     case "chart":
       return { colors: [l.button, l.link, l.success, l.warning, l.error, l.muted], color: l.text };
     case "connector":
-      return { fill: solid$6(l.background), stroke: { paint: solid$6(l.muted), width: 2, cap: "round", join: "round" }, color: l.text };
+      return { fill: solid$7(l.background), stroke: { paint: solid$7(l.muted), width: 2, cap: "round", join: "round" }, color: l.text };
     default:
       return {};
   }
@@ -13028,8 +13687,11 @@ function addColourwayTheme(draft, way2) {
   return true;
 }
 const ALL_COLOURWAYS = [...COLOURWAYS, HIGH_CONTRAST];
-const RADIUS = { control: 8 };
+const SPACE = { xs: 4, s: 8, m: 12, l: 16 };
+const RADIUS = { control: 8, card: 12 };
 const TYPE = { small: 13, body: 15, heading: 18 };
+const CONTROL_H = 44;
+const pad = (v, h = v) => ({ top: v, right: h, bottom: v, left: h });
 let L$2 = lookFor(void 0);
 const AREA_OFF = "#00000000";
 const AREA_ON = "#fb940033";
@@ -13038,8 +13700,8 @@ const AREA_BAD = "#b3261e40";
 const AREA_MISS = "#8a520040";
 const bodyStyle = (kind, answerBy) => kind === "multiple" ? "check" : kind === "blank" ? answerBy === "drag" ? "dragblank" : "blank" : kind === "ordering" ? "order" : kind === "matching" ? "match" : kind === "categorise" ? "categorise" : kind === "hotspot" ? "spot" : "radio";
 const RESET_LABELS = { again: "Try again", next: "Next question" };
-const solid$5 = (color) => ({ type: "solid", color });
-const stroke$1 = (color, width = 1.5) => ({ paint: solid$5(color), width });
+const solid$6 = (color) => ({ type: "solid", color });
+const stroke$1 = (color, width = 1.5) => ({ paint: solid$6(color), width });
 const row = (gap) => ({ ...defaultAutoLayout("row"), gap, padding: { top: 0, right: 0, bottom: 0, left: 0 }, align: "center", hugHeight: true });
 const column = (gap) => ({ ...defaultAutoLayout("column"), gap, padding: { top: 0, right: 0, bottom: 0, left: 0 }, align: "stretch" });
 const partOf = (n) => (n.questionPart ?? "").split(":")[0];
@@ -13136,7 +13798,7 @@ function button$4(name, part, label, primary, bindings) {
     label,
     width: 150,
     height: 44,
-    fill: solid$5(primary ? L$2.button : L$2.surfaceMuted),
+    fill: solid$6(primary ? L$2.button : L$2.surfaceMuted),
     color: primary ? L$2.onButton : L$2.text,
     ...bindings ? { bindings } : {}
   });
@@ -13155,7 +13817,7 @@ function tickBox(base2) {
     height: 9,
     paths: [{ closed: false, points: [{ x: 0, y: 4.5 }, { x: 4.5, y: 9 }, { x: 12, y: 0 }] }],
     fill: null,
-    stroke: { paint: solid$5(L$2.background), width: 2.25 },
+    stroke: { paint: solid$6(L$2.background), width: 2.25 },
     lineCap: "round",
     lineJoin: "round",
     decorative: true,
@@ -13164,7 +13826,7 @@ function tickBox(base2) {
   return createNode("frame", { ...base2, cornerRadius: 5, clip: false, children: [tick] });
 }
 function optionTemplate(style) {
-  const base2 = { height: 52, fill: solid$5(L$2.background), cornerRadius: RADIUS.control, clip: false };
+  const base2 = { height: 52, fill: solid$6(L$2.background), cornerRadius: RADIUS.control, clip: false };
   if (style === "order") {
     return createNode("frame", {
       ...base2,
@@ -13177,13 +13839,13 @@ function optionTemplate(style) {
         text$2("Number", "optionNumber", "{item.number}.", { width: 28, color: L$2.muted, fontWeight: 600, decorative: true }),
         text$2("Label", "optionLabel", "{item.text}", { layoutItem: { width: "fill" }, ...lookBindings("item", { text: L$2.text }) }),
         text$2("Result", "optionState", STATE_WORDS, { fontSize: TYPE.small, fontWeight: 600, color: L$2.muted, autoSize: "width", width: 90, decorative: true }),
-        createNode("button", { name: "Move up", questionPart: "moveUp", label: "↑", width: 40, height: 36, fill: solid$5(L$2.surfaceMuted), color: L$2.text, bindings: { ariaLabel: '"Move " + item.text + " up"' } }),
-        createNode("button", { name: "Move down", questionPart: "moveDown", label: "↓", width: 40, height: 36, fill: solid$5(L$2.surfaceMuted), color: L$2.text, bindings: { ariaLabel: '"Move " + item.text + " down"' } })
+        createNode("button", { name: "Move up", questionPart: "moveUp", label: "↑", width: 40, height: 36, fill: solid$6(L$2.surfaceMuted), color: L$2.text, bindings: { ariaLabel: '"Move " + item.text + " up"' } }),
+        createNode("button", { name: "Move down", questionPart: "moveDown", label: "↓", width: 40, height: 36, fill: solid$6(L$2.surfaceMuted), color: L$2.text, bindings: { ariaLabel: '"Move " + item.text + " down"' } })
       ]
     });
   }
   const checkbox = style === "check";
-  const markerBase = { name: "Marker", questionPart: "marker", width: 22, height: 22, fill: solid$5(L$2.background), stroke: stroke$1(L$2.border, 2), decorative: true, bindings: { "fill.color": 'item.selected ? "' + L$2.primary + '" : "' + L$2.background + '"', "stroke.paint.color": 'item.selected ? "' + L$2.primary + '" : "' + L$2.border + '"' } };
+  const markerBase = { name: "Marker", questionPart: "marker", width: 22, height: 22, fill: solid$6(L$2.background), stroke: stroke$1(L$2.border, 2), decorative: true, bindings: { "fill.color": 'item.selected ? "' + L$2.primary + '" : "' + L$2.background + '"', "stroke.paint.color": 'item.selected ? "' + L$2.primary + '" : "' + L$2.border + '"' } };
   return createNode("frame", {
     ...base2,
     name: "Option",
@@ -13233,8 +13895,8 @@ function blankRow(q, i, blankVar) {
         questionPart: "blankInput",
         placeholder: "Your answer",
         //(the theme's colours, not the input's built-in light ones, so the box goes dark with Dark and High contrast)
-        fill: solid$5(L$2.background),
-        stroke: { paint: solid$5(L$2.border), width: 1 },
+        fill: solid$6(L$2.background),
+        stroke: { paint: solid$6(L$2.border), width: 1 },
         color: L$2.text,
         cornerRadius: RADIUS.control,
         ariaLabel: q.blanks[i]?.label || "Answer",
@@ -13295,7 +13957,7 @@ function chip(q, o) {
     y: o.y,
     width: o.w ?? TERM_W,
     height: o.h ?? TERM_H,
-    fill: solid$5(L$2.background),
+    fill: solid$6(L$2.background),
     stroke: stroke$1(L$2.border, 2),
     cornerRadius: RADIUS.control,
     clip: false,
@@ -13315,7 +13977,7 @@ function matchTerm(q, p, i, slot, name = `Term ${i + 1}`) {
     y: slot * TERM_PITCH,
     width: TERM_W,
     height: TERM_H,
-    fill: solid$5(L$2.background),
+    fill: solid$6(L$2.background),
     stroke: stroke$1(L$2.border, 2),
     cornerRadius: RADIUS.control,
     clip: false,
@@ -13435,7 +14097,7 @@ function catZone(q, g, i) {
     questionPart: `catZone:${g.id}`,
     height: GROUP_H,
     layoutItem: { width: "fill" },
-    fill: solid$5(L$2.surface),
+    fill: solid$6(L$2.surface),
     stroke: { ...stroke$1(L$2.border, 2), dash: [8, 5] },
     cornerRadius: 12,
     clip: false,
@@ -13728,7 +14390,7 @@ function spotArea(q, o, i, shape2, box, points) {
     role: isMultiple(q) ? "checkbox" : "radio",
     focusable: true,
     ariaLabel: o.text,
-    fill: solid$5("#ffffff01"),
+    fill: solid$6("#ffffff01"),
     stroke: stroke$1(AREA_OFF, 3),
     cursor: "pointer",
     bindings: {
@@ -13744,13 +14406,13 @@ function spotArea(q, o, i, shape2, box, points) {
   return createNode("rect", { ...common, cornerRadius: 8 });
 }
 function samplePicture() {
-  const shape2 = (type, name, x, y, w, h, color, extra = {}) => createNode(type, { name, x, y, width: w, height: h, fill: solid$5(color), stroke: null, decorative: true, ...extra });
+  const shape2 = (type, name, x, y, w, h, color, extra = {}) => createNode(type, { name, x, y, width: w, height: h, fill: solid$6(color), stroke: null, decorative: true, ...extra });
   return createNode("frame", {
     name: "Picture",
     questionPart: "picture",
     width: AREA_W,
     height: AREA_H,
-    fill: solid$5("#cfe8ff"),
+    fill: solid$6("#cfe8ff"),
     stroke: null,
     cornerRadius: RADIUS.control,
     clip: true,
@@ -13760,7 +14422,7 @@ function samplePicture() {
       shape2("ellipse", "Sun", 466, 28, 78, 78, "#ffcf33"),
       shape2("rect", "Ground", 0, 224, AREA_W, 56, "#9bd18b"),
       shape2("rect", "Walls", 150, 138, 170, 104, "#e8c9a0"),
-      createNode("path", { name: "Roof", x: 130, y: 62, width: 210, height: 76, fill: solid$5("#b5523b"), stroke: null, decorative: true, paths: [{ closed: true, points: [{ x: 0, y: 76 }, { x: 105, y: 0 }, { x: 210, y: 76 }] }] }),
+      createNode("path", { name: "Roof", x: 130, y: 62, width: 210, height: 76, fill: solid$6("#b5523b"), stroke: null, decorative: true, paths: [{ closed: true, points: [{ x: 0, y: 76 }, { x: 105, y: 0 }, { x: 210, y: 76 }] }] }),
       shape2("rect", "Door", 224, 178, 38, 64, "#7a4a2b"),
       shape2("rect", "Trunk", 428, 168, 20, 74, "#7a4a2b"),
       shape2("ellipse", "Leaves", 394, 98, 90, 88, "#3f9a4a")
@@ -13843,7 +14505,7 @@ function frameFor(q, blankVars, at) {
     role: "region",
     question: q,
     //A flat grey card on the page, like the toolbox's cards
-    fill: solid$5(L$2.surface),
+    fill: solid$6(L$2.surface),
     stroke: null,
     cornerRadius: 8,
     clip: false,
@@ -14021,9 +14683,9 @@ function themeOldBlankInputs(container) {
   const plainFill = plain2.fill?.type === "solid" ? plain2.fill.color : null;
   walk(container.children, (n) => {
     if (n.type !== "input" || partOf(n) !== "blankInput") return;
-    if (n.fill?.type === "solid" && n.fill.color === plainFill) n.fill = solid$5(L$2.background);
+    if (n.fill?.type === "solid" && n.fill.color === plainFill) n.fill = solid$6(L$2.background);
     if (n.color === plain2.color) n.color = L$2.text;
-    if (n.stroke?.paint.type === "solid" && plain2.stroke?.paint.type === "solid" && n.stroke.paint.color === plain2.stroke.paint.color) n.stroke = { ...n.stroke, paint: solid$5(L$2.border) };
+    if (n.stroke?.paint.type === "solid" && plain2.stroke?.paint.type === "solid" && n.stroke.paint.color === plain2.stroke.paint.color) n.stroke = { ...n.stroke, paint: solid$6(L$2.border) };
   });
 }
 function syncBlankRows(frame, q) {
@@ -14042,11 +14704,11 @@ function syncBlankRows(frame, q) {
     const last = rows[rows.length - 1];
     if (last) {
       const copy = JSON.parse(JSON.stringify(last));
-      const reid = (n) => {
+      const reid2 = (n) => {
         n.id = uid("n");
-        if (isContainer(n)) n.children.forEach(reid);
+        if (isContainer(n)) n.children.forEach(reid2);
       };
-      reid(copy);
+      reid2(copy);
       const old = new RegExp(`\\[${i - 1}\\]`, "g");
       walk([copy], (n) => {
         if (n.bindings) for (const k of Object.keys(n.bindings)) n.bindings[k] = n.bindings[k].replace(old, `[${i}]`);
@@ -14281,7 +14943,7 @@ function setKitOptions(d, abId, frameId, o) {
     const g = gate(o.hintWhen);
     if (g) hint.bindings = { ...hint.bindings ?? {}, visible: `${g} && ${varName(q, "hintsLeft")} > 0 && !${varName(q, "locked")}` };
     if (o.hint === "pill") {
-      Object.assign(hint, PILL, { fill: solid$5(L$2.background), stroke: stroke$1(L$2.border), fontWeight: 600 });
+      Object.assign(hint, PILL, { fill: solid$6(L$2.background), stroke: stroke$1(L$2.border), fontWeight: 600 });
       hint.ariaLabel = "Show a hint";
       const at = locateIn(frame, hint.id);
       const row2 = promptRow(ab, frame);
@@ -14723,7 +15385,7 @@ function collect(list2, page2, ox, oy, out) {
     } else if (box.w * box.h < page2.width * page2.height * 0.5 || n.type === "text" || n.type === "button") out.push(box);
   }
 }
-const hits = (a, b, pad = 0) => a.x < b.x + b.w + pad && a.x + a.w + pad > b.x && a.y < b.y + b.h + pad && a.y + a.h + pad > b.y;
+const hits = (a, b, pad2 = 0) => a.x < b.x + b.w + pad2 && a.x + a.w + pad2 > b.x && a.y < b.y + b.h + pad2 && a.y + a.h + pad2 > b.y;
 function pickCorner(project, page2, branded) {
   const boxes = [];
   collect(page2.children, page2, 0, 0, boxes);
@@ -14853,7 +15515,7 @@ function linesOf(text2) {
   });
 }
 const HIDE_VAR = "storyBoxHidden";
-const solid$4 = (color) => ({ type: "solid", color });
+const solid$5 = (color) => ({ type: "solid", color });
 function storyStage(hideVar, at = {}) {
   const W2 = STAGE_W;
   const H2 = STAGE_H;
@@ -14885,7 +15547,7 @@ function storyStage(hideVar, at = {}) {
     width: 240,
     height: 44,
     cornerRadius: 10,
-    fill: solid$4("#b8860b"),
+    fill: solid$5("#b8860b"),
     bindings: { "fill.color": "story.speakerColour || '#b8860b'", visible: "story.speaking" },
     children: [createNode("text", { name: "Name", x: 0, y: 0, width: 240, height: 44, text: "Name", fontSize: 22, fontWeight: 700, color: "#ffffff", align: "center", verticalAlign: "middle", autoSize: "none", bindings: { text: "story.speaker" } })]
   });
@@ -14911,7 +15573,7 @@ function storyStage(hideVar, at = {}) {
     width: 1120,
     height: 180,
     cornerRadius: 14,
-    fill: solid$4("rgba(18, 18, 28, 0.86)"),
+    fill: solid$5("rgba(18, 18, 28, 0.86)"),
     clip: false,
     bindings: { visible: `(story.text != '' || story.choosing) && !${HIDE_VAR} && (story.look == 'bottom' || (story.look == 'bubble' && !story.speaking))` },
     children: [plate, words, more]
@@ -14934,7 +15596,7 @@ function storyStage(hideVar, at = {}) {
     }
   });
   const fullList = createNode("frame", { name: "Full screen lines", x: 40, y: 36, width: 960, height: 540, fill: null, clip: true, repeat: { items: "story.page.concat(story.text != '' ? [{ current: true }] : [])", layout: "vertical", gap: 16, columns: 1 }, children: [fullLine] });
-  const full = createNode("frame", { name: "Full screen text", x: 120, y: 40, width: 1040, height: 624, cornerRadius: 16, fill: solid$4("rgba(10, 10, 16, 0.84)"), bindings: { visible: `story.look == 'full' && !${HIDE_VAR}` }, children: [fullList] });
+  const full = createNode("frame", { name: "Full screen text", x: 120, y: 40, width: 1040, height: 624, cornerRadius: 16, fill: solid$5("rgba(10, 10, 16, 0.84)"), bindings: { visible: `story.look == 'full' && !${HIDE_VAR}` }, children: [fullList] });
   const BW = 540;
   const BH = 176;
   const tail = createNode("rect", {
@@ -14944,7 +15606,7 @@ function storyStage(hideVar, at = {}) {
     width: 32,
     height: 32,
     rotation: 45,
-    fill: solid$4("#fbfaf7"),
+    fill: solid$5("#fbfaf7"),
     bindings: {
       x: `clamp((story.bubble.tipX - story.bubble.x) * ${W2} - 16, -14, ${BW - 18})`,
       y: `clamp((story.bubble.tipY - story.bubble.y) * ${H2} - 16, -14, ${BH - 18})`,
@@ -14953,7 +15615,7 @@ function storyStage(hideVar, at = {}) {
   });
   const bubbleName = createNode("text", { name: "Bubble name", x: 28, y: 18, width: 480, height: 28, text: "Name", fontSize: 18, fontWeight: 700, color: "#7a5a06", autoSize: "none", bindings: { text: "story.speaker", color: "story.speakerColour || '#7a5a06'" } });
   const bubbleWords = createNode("text", { name: "Bubble words", x: 28, y: 50, width: 484, height: 110, text: "Words in the bubble.", fontSize: 23, lineHeight: 1.4, color: "#1b1b24", autoSize: "none", storyMarkup: true, bindings: { text: "story.marked", reveal: "story.shown" } });
-  const bubble = createNode("frame", { name: "Speech bubble", x: (W2 - BW) / 2, y: 300, width: BW, height: BH, cornerRadius: 24, clip: false, fill: solid$4("#fbfaf7"), shadow: { x: 0, y: 6, blur: 18, spread: 0, color: "rgba(0, 0, 0, 0.3)" }, bindings: { x: `story.bubble.x * ${W2}`, y: `story.bubble.y * ${H2}`, visible: `story.look == 'bubble' && story.speaking && !${HIDE_VAR}` }, children: [tail, bubbleName, bubbleWords] });
+  const bubble = createNode("frame", { name: "Speech bubble", x: (W2 - BW) / 2, y: 300, width: BW, height: BH, cornerRadius: 24, clip: false, fill: solid$5("#fbfaf7"), shadow: { x: 0, y: 6, blur: 18, spread: 0, color: "rgba(0, 0, 0, 0.3)" }, bindings: { x: `story.bubble.x * ${W2}`, y: `story.bubble.y * ${H2}`, visible: `story.look == 'bubble' && story.speaking && !${HIDE_VAR}` }, children: [tail, bubbleName, bubbleWords] });
   const choice = createNode("button", {
     name: "Choice",
     x: 0,
@@ -14963,7 +15625,7 @@ function storyStage(hideVar, at = {}) {
     label: "A choice",
     fontSize: 22,
     cornerRadius: 12,
-    fill: solid$4("#fbfaf7"),
+    fill: solid$5("#fbfaf7"),
     color: "#1b1b24",
     shadow: { x: 0, y: 4, blur: 14, spread: 0, color: "rgba(0, 0, 0, 0.35)" },
     bindings: { label: "(item.picked ? '✓ ' : '') + item.text", disabled: "!item.enabled" }
@@ -14980,15 +15642,15 @@ function storyStage(hideVar, at = {}) {
     bindings: { visible: `story.choosing && !${HIDE_VAR}`, y: "story.look == 'full' ? 380 : 120" },
     children: [choice]
   });
-  const control = (name, label, x, bind2) => createNode("button", { name, x, y: 0, width: 84, height: 32, label, fontSize: 15, cornerRadius: 8, fill: solid$4("rgba(18, 18, 28, 0.7)"), color: "#f5f2ea", ...bind2 ? { bindings: { label: bind2 } } : {} });
+  const control = (name, label, x, bind2) => createNode("button", { name, x, y: 0, width: 84, height: 32, label, fontSize: 15, cornerRadius: 8, fill: solid$5("rgba(18, 18, 28, 0.7)"), color: "#f5f2ea", ...bind2 ? { bindings: { label: bind2 } } : {} });
   const buttons = [control("Back", "Back", 0), control("Auto", "Auto", 94, "story.auto ? 'Auto on' : 'Auto'"), control("Skip", "Skip", 188, "story.skipping ? 'Skipping' : 'Skip'"), control("Hide", "Hide", 282)];
   const bar = createNode("frame", { name: "Story buttons", x: W2 - 80 - 366, y: 470, width: 366, height: 32, fill: null, bindings: { visible: `story.started && !story.ended && !${HIDE_VAR}`, y: "story.look == 'full' || (story.look == 'bubble' && story.speaking) ? 678 : 470" }, children: buttons });
   const unhide = createNode("button", { name: "Show the box again", x: 0, y: 0, width: W2, height: H2, label: "", fill: null, stroke: null, ariaLabel: "Show the words again", bindings: { visible: HIDE_VAR } });
   const weather = createNode("rect", { name: "Weather", x: 0, y: 0, width: W2, height: H2, fill: null, visible: false, particles: { preset: "rain" } });
   const endWords = createNode("text", { name: "The end words", x: 0, y: 20, width: 880, height: 70, text: "The end", fontSize: 44, fontWeight: 700, color: "#ffffff", align: "center", autoSize: "none", bindings: { text: "'The end' + (story.ending ? ': ' + story.ending : '')" } });
-  const ending = createNode("frame", { name: "The end", x: (W2 - 880) / 2, y: H2 / 2 - 150, width: 880, height: 110, cornerRadius: 16, fill: solid$4("rgba(10, 10, 16, 0.86)"), bindings: { visible: "story.ended" }, children: [endWords] });
+  const ending = createNode("frame", { name: "The end", x: (W2 - 880) / 2, y: H2 / 2 - 150, width: 880, height: 110, cornerRadius: 16, fill: solid$5("rgba(10, 10, 16, 0.86)"), bindings: { visible: "story.ended" }, children: [endWords] });
   const captionWords = createNode("text", { name: "Caption words", x: 16, y: 8, width: 568, height: 28, text: "", fontSize: 20, fontWeight: 600, color: "#ffffff", align: "center", autoSize: "none", bindings: { text: "story.captionKind == 'music' ? '♪ ' + story.caption : '[' + story.caption + ']'" } });
-  const caption = createNode("frame", { name: "Caption", x: (W2 - 600) / 2, y: 24, width: 600, height: 44, cornerRadius: 10, fill: solid$4("rgba(10, 10, 16, 0.82)"), bindings: { visible: "story.caption != ''" }, children: [captionWords] });
+  const caption = createNode("frame", { name: "Caption", x: (W2 - 600) / 2, y: 24, width: 600, height: 44, cornerRadius: 10, fill: solid$5("rgba(10, 10, 16, 0.82)"), bindings: { visible: "story.caption != ''" }, children: [captionWords] });
   const nodes = [];
   const edges = [];
   const wire = (target, action) => {
@@ -15007,7 +15669,7 @@ function storyStage(hideVar, at = {}) {
     name: "Story stage",
     width: W2,
     height: H2,
-    background: solid$4("#15141c"),
+    background: solid$5("#15141c"),
     children: [bgBefore, bg, cast, weather, box, full, bubble, choices, bar, caption, ending, unhide],
     logic: { nodes, edges },
     ...at
@@ -15018,7 +15680,7 @@ const DARK$2 = "#15141c";
 const BAND = "rgba(12, 11, 18, 0.88)";
 const PANEL$1 = "#232130";
 const ACCENT$2 = "#c8a24a";
-const solid$3 = (color) => ({ type: "solid", color });
+const solid$4 = (color) => ({ type: "solid", color });
 const PUZZLE_FRAME_NAME = "Puzzle bar";
 function onClick$2(w, target, ...actions) {
   const y = 40 + w.nodes.length * 40;
@@ -15033,12 +15695,12 @@ function onClick$2(w, target, ...actions) {
   });
 }
 const text$1 = (name, value, x, y, width, height, extra = {}) => createNode("text", { name, text: value, x, y, width, height, fontSize: 20, color: INK$2, autoSize: "none", ...extra });
-const button$3 = (name, label, x, y, width, extra = {}) => createNode("button", { name, label, x, y, width, height: 48, fontSize: 18, fontWeight: 600, cornerRadius: 12, fill: solid$3("rgba(255, 255, 255, 0.92)"), color: DARK$2, ...extra });
+const button$3 = (name, label, x, y, width, extra = {}) => createNode("button", { name, label, x, y, width, height: 48, fontSize: 18, fontWeight: 600, cornerRadius: 12, fill: solid$4("rgba(255, 255, 255, 0.92)"), color: DARK$2, ...extra });
 function puzzleFrame(w = STAGE_W, h = STAGE_H) {
   const wiring2 = { nodes: [], edges: [] };
   const side = 220;
   const sx = w - side - 24;
-  const band = createNode("rect", { name: "Band", x: 0, y: 0, width: w, height: 64, fill: solid$3(BAND), decorative: true });
+  const band = createNode("rect", { name: "Band", x: 0, y: 0, width: w, height: 64, fill: solid$4(BAND), decorative: true });
   const label = text$1("Number", "Puzzle 1", 24, 14, 150, 36, { fontSize: 22, fontWeight: 700, color: ACCENT$2, bindings: { text: "puzzle.label" } });
   const title = text$1("Title", "The puzzle", 180, 14, w - 180 - 460, 36, { fontSize: 22, fontWeight: 600, role: "heading", headingLevel: 1, overflow: "ellipsis", bindings: { text: "puzzle.title" } });
   const value = text$1("Value", "30 points", w - 440, 18, 200, 30, { align: "right", bindings: { text: "puzzle.solved && !puzzle.right ? 'Solved: ' + puzzle.score + ' points' : puzzle.value + ' points'" } });
@@ -15055,36 +15717,36 @@ function puzzleFrame(w = STAGE_W, h = STAGE_H) {
   });
   const hints = createNode("frame", { name: "Hints", x: sx, y: 88, width: side, height: 212, fill: null, repeat: { items: "puzzle.hints", layout: "vertical", gap: 12, columns: 1 }, children: [hint] });
   onClick$2(wiring2, hint, { kind: "action.puzzleHint", params: { do: "open", hint: "event.index + 1" } });
-  const noHints = createNode("frame", { name: "No hints", x: sx, y: 88, width: side, height: 44, cornerRadius: 10, fill: solid$3(PANEL$1), bindings: { visible: "puzzle.hints.length == 0" }, children: [text$1("No hints words", "No hints for this one.", 14, 10, side - 28, 24, { fontSize: 16, color: INK$2 })] });
+  const noHints = createNode("frame", { name: "No hints", x: sx, y: 88, width: side, height: 44, cornerRadius: 10, fill: solid$4(PANEL$1), bindings: { visible: "puzzle.hints.length == 0" }, children: [text$1("No hints words", "No hints for this one.", 14, 10, side - 28, 24, { fontSize: 16, color: INK$2 })] });
   const short2 = text$1("Not enough coins", "Not enough hint coins. Look around for more.", sx, 310, side, 52, { fontSize: 15, lineHeight: 1.3, color: "#f2b8a0", bindings: { visible: "puzzle.short" } });
   const memo2 = button$3("Memo", "Memo", sx, h - 148, side, { bindings: { label: "puzzle.memo ? 'Close the memo' : 'Memo'", ariaPressed: "puzzle.memo ? 'true' : 'false'" } });
   onClick$2(wiring2, memo2, { kind: "action.puzzleMemo", params: { to: "toggle" } });
-  const skip = button$3("Skip", "Skip for now", sx, h - 84, side, { fill: solid$3("rgba(255, 255, 255, 0.14)"), color: INK$2, bindings: { label: "puzzle.solved ? 'Back' : 'Skip for now'" } });
+  const skip = button$3("Skip", "Skip for now", sx, h - 84, side, { fill: solid$4("rgba(255, 255, 255, 0.14)"), color: INK$2, bindings: { label: "puzzle.solved ? 'Back' : 'Skip for now'" } });
   onClick$2(wiring2, skip, { kind: "action.puzzleLeave", params: { skip: true } });
-  const pad = createNode("rect", { name: "Memo pad", x: 0, y: 64, width: sx - 24, height: h - 64, fill: solid$3("rgba(255, 252, 235, 0.16)"), sketch: { colour: "#fff3b0", size: 4 }, ariaLabel: "Memo: draw here to work the puzzle out", bindings: { visible: "puzzle.memo" } });
+  const pad2 = createNode("rect", { name: "Memo pad", x: 0, y: 64, width: sx - 24, height: h - 64, fill: solid$4("rgba(255, 252, 235, 0.16)"), sketch: { colour: "#fff3b0", size: 4 }, ariaLabel: "Memo: draw here to work the puzzle out", bindings: { visible: "puzzle.memo" } });
   const cw = 560;
   const cx = (sx - 24 - cw) / 2;
   const cardHead = text$1("Hint heading", "Hint 1", 24, 20, cw - 48, 32, { fontSize: 22, fontWeight: 700, color: ACCENT$2, role: "heading", headingLevel: 2, bindings: { text: "puzzle.hintLabel" } });
   const cardText = text$1("Hint words", "The hint.", 24, 64, cw - 48, 84, { fontSize: 19, lineHeight: 1.45, autoSize: "height", bindings: { text: "puzzle.hintText" } });
-  const cardClose = button$3("Close the hint", "Got it", 24, 164, 160, { height: 44, fill: solid$3(ACCENT$2) });
+  const cardClose = button$3("Close the hint", "Got it", 24, 164, 160, { height: 44, fill: solid$4(ACCENT$2) });
   onClick$2(wiring2, cardClose, { kind: "action.puzzleHint", params: { do: "close" } });
-  const card = createNode("frame", { name: "Hint card", x: cx, y: 150, width: cw, height: 232, fill: solid$3(PANEL$1), cornerRadius: 16, stroke: { color: ACCENT$2, width: 2 }, role: "dialog", ariaLabel: "Hint", children: [cardHead, cardText, cardClose], bindings: { visible: "puzzle.showing > 0" } });
-  const dim = (name, visible) => createNode("rect", { name, x: 0, y: 0, width: w, height: h, fill: solid$3("rgba(8, 8, 14, 0.72)"), decorative: true, bindings: { visible } });
+  const card = createNode("frame", { name: "Hint card", x: cx, y: 150, width: cw, height: 232, fill: solid$4(PANEL$1), cornerRadius: 16, stroke: { color: ACCENT$2, width: 2 }, role: "dialog", ariaLabel: "Hint", children: [cardHead, cardText, cardClose], bindings: { visible: "puzzle.showing > 0" } });
+  const dim = (name, visible) => createNode("rect", { name, x: 0, y: 0, width: w, height: h, fill: solid$4("rgba(8, 8, 14, 0.72)"), decorative: true, bindings: { visible } });
   const pw2 = 520;
   const px = (w - pw2) / 2;
   const rightHead = text$1("Right heading", "Solved!", 0, 36, pw2, 70, { fontSize: 56, fontWeight: 800, color: ACCENT$2, align: "center", role: "heading", headingLevel: 2 });
   const rightWords = text$1("Right words", "30 points", 0, 116, pw2, 36, { fontSize: 22, align: "center", bindings: { text: "puzzle.replay || puzzle.won == 0 ? 'Solved again. Well done.' : puzzle.won + ' points'" } });
-  const onward = button$3("Continue", "Continue", (pw2 - 220) / 2, 184, 220, { fill: solid$3(ACCENT$2) });
+  const onward = button$3("Continue", "Continue", (pw2 - 220) / 2, 184, 220, { fill: solid$4(ACCENT$2) });
   onClick$2(wiring2, onward, { kind: "action.puzzleLeave", params: { skip: false } });
-  const right = createNode("frame", { name: "Right", x: px, y: (h - 270) / 2, width: pw2, height: 270, fill: solid$3(PANEL$1), cornerRadius: 20, role: "dialog", ariaLabel: "Solved", children: [rightHead, rightWords, onward], bindings: { visible: "puzzle.right" } });
+  const right = createNode("frame", { name: "Right", x: px, y: (h - 270) / 2, width: pw2, height: 270, fill: solid$4(PANEL$1), cornerRadius: 20, role: "dialog", ariaLabel: "Solved", children: [rightHead, rightWords, onward], bindings: { visible: "puzzle.right" } });
   const wrongHead = text$1("Wrong heading", "Not quite.", 0, 36, pw2, 64, { fontSize: 48, fontWeight: 800, color: "#f2b8a0", align: "center", role: "heading", headingLevel: 2 });
   const wrongWords = text$1("Wrong words", "It is worth 27 points now.", 0, 110, pw2, 34, { fontSize: 20, align: "center", bindings: { text: "'It is worth ' + puzzle.value + ' points now.'" } });
-  const again = button$3("Try the puzzle again", "Try again", pw2 / 2 - 230, 178, 220, { fill: solid$3(ACCENT$2) });
-  const leave = button$3("Leave it for now", "Leave it for now", pw2 / 2 + 10, 178, 220, { fill: solid$3("rgba(255, 255, 255, 0.14)"), color: INK$2 });
+  const again = button$3("Try the puzzle again", "Try again", pw2 / 2 - 230, 178, 220, { fill: solid$4(ACCENT$2) });
+  const leave = button$3("Leave it for now", "Leave it for now", pw2 / 2 + 10, 178, 220, { fill: solid$4("rgba(255, 255, 255, 0.14)"), color: INK$2 });
   onClick$2(wiring2, again, { kind: "action.puzzleAnswer", params: { answer: "again" } });
   onClick$2(wiring2, leave, { kind: "action.puzzleLeave", params: { skip: true } });
-  const wrong = createNode("frame", { name: "Not quite", x: px, y: (h - 260) / 2, width: pw2, height: 260, fill: solid$3(PANEL$1), cornerRadius: 20, role: "dialog", ariaLabel: "Not quite", children: [wrongHead, wrongWords, again, leave], bindings: { visible: "puzzle.wrong" } });
-  return { layers: [pad, top, hints, noHints, short2, memo2, skip, card, dim("Right dim", "puzzle.right"), right, dim("Not quite dim", "puzzle.wrong"), wrong], wiring: wiring2 };
+  const wrong = createNode("frame", { name: "Not quite", x: px, y: (h - 260) / 2, width: pw2, height: 260, fill: solid$4(PANEL$1), cornerRadius: 20, role: "dialog", ariaLabel: "Not quite", children: [wrongHead, wrongWords, again, leave], bindings: { visible: "puzzle.wrong" } });
+  return { layers: [pad2, top, hints, noHints, short2, memo2, skip, card, dim("Right dim", "puzzle.right"), right, dim("Not quite dim", "puzzle.wrong"), wrong], wiring: wiring2 };
 }
 function makePuzzle(d, abId) {
   const ab = d.artboards.find((a) => a.id === abId);
@@ -15102,7 +15764,7 @@ function addPuzzlePage(d, opts2 = {}) {
   const count2 = d.artboards.filter((a) => a.puzzle).length + 1;
   const last = d.artboards.reduce((m, a) => Math.max(m, a.canvasX + a.width), 0);
   const name = opts2.name ?? `Puzzle ${count2}`;
-  const page2 = createArtboard({ name, width: STAGE_W, height: STAGE_H, background: solid$3(DARK$2), canvasX: last + 160, canvasY: 0 });
+  const page2 = createArtboard({ name, width: STAGE_W, height: STAGE_H, background: solid$4(DARK$2), canvasX: last + 160, canvasY: 0 });
   page2.puzzle = {
     //Hints that fit the kit's own sample question (which prime), so a new puzzle plays straight away
     title: opts2.title ?? "Prime time",
@@ -15120,7 +15782,7 @@ const INK$1 = "#f5f2ea";
 const DARK$1 = "#15141c";
 const PANEL = "rgba(255, 255, 255, 0.07)";
 const ACCENT$1 = "#c8a24a";
-const solid$2 = (color) => ({ type: "solid", color });
+const solid$3 = (color) => ({ type: "solid", color });
 const wiring = () => ({ nodes: [], edges: [] });
 function onClick$1(w, target, ...actions) {
   const y = 40 + w.nodes.length * 40;
@@ -15137,8 +15799,8 @@ function onClick$1(w, target, ...actions) {
 const go = (artboard) => ({ kind: "action.artboard", params: { to: "picked", artboard, transition: "fade", duration: 400 } });
 const back = () => ({ kind: "action.artboard", params: { to: "back", transition: "fade", duration: 300 } });
 const heading$2 = (text2, y = 48) => createNode("text", { name: "Heading", text: text2, x: 80, y, width: STAGE_W - 160, height: 60, fontSize: 44, fontWeight: 700, color: INK$1, autoSize: "none", role: "heading", headingLevel: 1 });
-const button$2 = (name, label, x, y, width = 280, extra = {}) => createNode("button", { name, label, x, y, width, height: 54, fontSize: 20, fontWeight: 600, cornerRadius: 12, fill: solid$2("rgba(255, 255, 255, 0.92)"), color: DARK$1, ...extra });
-const page = (name, children, w, at) => createArtboard({ name, width: STAGE_W, height: STAGE_H, background: solid$2(DARK$1), children, logic: w, canvasX: at * (STAGE_W + 160), canvasY: 0 });
+const button$2 = (name, label, x, y, width = 280, extra = {}) => createNode("button", { name, label, x, y, width, height: 54, fontSize: 20, fontWeight: 600, cornerRadius: 12, fill: solid$3("rgba(255, 255, 255, 0.92)"), color: DARK$1, ...extra });
+const page = (name, children, w, at) => createArtboard({ name, width: STAGE_W, height: STAGE_H, background: solid$3(DARK$1), children, logic: w, canvasX: at * (STAGE_W + 160), canvasY: 0 });
 function titlePage(stageId, savesId, settingsId, extrasId, modeVar) {
   const w = wiring();
   const title = createNode("text", { name: "Title", text: "Your story", x: 0, y: 150, width: STAGE_W, height: 90, fontSize: 72, fontWeight: 700, color: INK$1, align: "center", autoSize: "none", role: "heading", headingLevel: 1 });
@@ -15161,7 +15823,7 @@ function savesPage(modeVar, modeName) {
   const head = createNode("text", { name: "Heading", text: "Load", x: 80, y: 40, width: 800, height: 60, fontSize: 44, fontWeight: 700, color: INK$1, autoSize: "none", role: "heading", headingLevel: 1, bindings: { text: `${modeName} == 'save' ? 'Save' : 'Load'` } });
   const pic = createNode("image", { name: "Picture", x: 0, y: 0, width: 180, height: 101, fit: "cover", cornerRadius: 8, bindings: { assetId: "item.picture", visible: "item.picture != ''" } });
   const words = createNode("text", { name: "Slot words", text: "Empty", x: 196, y: 4, width: 320, height: 94, overflow: "ellipsis", fontSize: 17, lineHeight: 1.4, color: INK$1, align: "left", autoSize: "none", bindings: { text: "item.used ? 'Slot ' + item.slot + ': ' + item.chapter + (item.scene ? ', ' + item.scene : '') + '\\n' + item.when + '\\n' + item.text : 'Slot ' + item.slot + ': empty'" } });
-  const slot = createNode("frame", { name: "Slot", x: 0, y: 0, width: 540, height: 117, cornerRadius: 12, fill: solid$2(PANEL), clip: true, cursor: "pointer", role: "button", children: [pic, words], bindings: { ariaLabel: "'Slot ' + item.slot + (item.used ? ', ' + item.chapter + ', ' + item.when : ', empty')" } });
+  const slot = createNode("frame", { name: "Slot", x: 0, y: 0, width: 540, height: 117, cornerRadius: 12, fill: solid$3(PANEL), clip: true, cursor: "pointer", role: "button", children: [pic, words], bindings: { ariaLabel: "'Slot ' + item.slot + (item.used ? ', ' + item.chapter + ', ' + item.when : ', empty')" } });
   slot.children.forEach((c2) => {
     c2.x += 8;
     c2.y += 8;
@@ -15221,9 +15883,9 @@ function historyPage(stageId) {
 }
 function extrasPage(puzzlesId) {
   const w = wiring();
-  const pic = createNode("image", { name: "Picture", x: 0, y: 0, width: 200, height: 112, fit: "cover", cornerRadius: 8, fill: solid$2(PANEL), bindings: { assetId: "item.seen ? item.image : ''" } });
+  const pic = createNode("image", { name: "Picture", x: 0, y: 0, width: 200, height: 112, fit: "cover", cornerRadius: 8, fill: solid$3(PANEL), bindings: { assetId: "item.seen ? item.image : ''" } });
   const locked = createNode("text", { name: "Locked", text: "?", x: 0, y: 30, width: 200, height: 50, fontSize: 36, color: "rgba(245, 242, 234, 0.5)", align: "center", autoSize: "none", bindings: { visible: "!item.seen" } });
-  const cell = createNode("frame", { name: "Gallery picture", x: 0, y: 0, width: 200, height: 112, fill: solid$2(PANEL), cornerRadius: 8, clip: true, children: [pic, locked] });
+  const cell = createNode("frame", { name: "Gallery picture", x: 0, y: 0, width: 200, height: 112, fill: solid$3(PANEL), cornerRadius: 8, clip: true, children: [pic, locked] });
   const gallery = createNode("frame", { name: "Gallery", x: 80, y: 150, width: 650, height: 380, fill: null, repeat: { items: "story.gallery", layout: "grid", gap: 20, columns: 3 }, children: [cell] });
   const ending = createNode("text", { name: "Ending", text: "An ending", x: 0, y: 0, width: 380, height: 30, fontSize: 19, color: INK$1, autoSize: "none", bindings: { text: "item.reached ? item.name : '???'" } });
   const endings = createNode("frame", { name: "Endings", x: 800, y: 150, width: 400, height: 200, fill: null, repeat: { items: "story.endings", layout: "vertical", gap: 8, columns: 1 }, children: [ending] });
@@ -15294,7 +15956,7 @@ function visualNovel() {
     return hit2;
   };
   const bar = find2("Story buttons");
-  const more = (name, label) => createNode("button", { name, x: 0, y: 0, width: 84, height: 32, label, fontSize: 15, cornerRadius: 8, fill: solid$2("rgba(18, 18, 28, 0.7)"), color: INK$1 });
+  const more = (name, label) => createNode("button", { name, x: 0, y: 0, width: 84, height: 32, label, fontSize: 15, cornerRadius: 8, fill: solid$3("rgba(18, 18, 28, 0.7)"), color: INK$1 });
   const extra = [more("Save", "Save"), more("Load", "Load"), more("History", "History"), more("Menu", "Menu")];
   bar.children.forEach((b, i) => b.x = (extra.length + i) * 94);
   extra.forEach((b, i) => b.x = i * 94);
@@ -15308,7 +15970,7 @@ function visualNovel() {
   onClick$1(sw, extra[3], { kind: "action.storySave", params: { slot: "'auto'" } }, go(title.id));
   const words = find2("Words");
   words.bindings = { ...words.bindings, fontSize: "26 * story.prefs.textSize", fontFamily: "story.prefs.readable ? 'Atkinson Hyperlegible' : 'Open Sans'" };
-  const toTitle = createNode("button", { name: "Back to the title", x: (STAGE_W - 280) / 2, y: STAGE_H / 2 + 60, width: 280, height: 54, label: "Back to the title", fontSize: 20, fontWeight: 600, cornerRadius: 12, fill: solid$2("rgba(255, 255, 255, 0.92)"), color: DARK$1, bindings: { visible: "story.ended" } });
+  const toTitle = createNode("button", { name: "Back to the title", x: (STAGE_W - 280) / 2, y: STAGE_H / 2 + 60, width: 280, height: 54, label: "Back to the title", fontSize: 20, fontWeight: 600, cornerRadius: 12, fill: solid$3("rgba(255, 255, 255, 0.92)"), color: DARK$1, bindings: { visible: "story.ended" } });
   stage.children.push(toTitle);
   onClick$1(sw, toTitle, go(title.id));
   title.canvasX = 0;
@@ -15355,7 +16017,7 @@ function visualNovel() {
 const INK = "#f5f2ea";
 const DARK = "#15141c";
 const ACCENT = "#c8a24a";
-const solid$1 = (color) => ({ type: "solid", color });
+const solid$2 = (color) => ({ type: "solid", color });
 function onClick(w, target, ...actions) {
   const y = 40 + w.nodes.length * 40;
   const ev = { id: uid("n"), kind: "event.pointer", x: 40, y, params: { type: "click", target: target.id } };
@@ -15368,13 +16030,13 @@ function onClick(w, target, ...actions) {
     prev = n;
   });
 }
-const button$1 = (name, label, x, y, width, extra = {}) => createNode("button", { name, label, x, y, width, height: 44, fontSize: 17, fontWeight: 600, cornerRadius: 10, fill: solid$1("rgba(18, 18, 28, 0.78)"), color: INK, ...extra });
-const shape = (type, name, x, y, width, height, color, extra = {}) => createNode(type, { name, x, y, width, height, fill: solid$1(color), stroke: null, ...extra });
+const button$1 = (name, label, x, y, width, extra = {}) => createNode("button", { name, label, x, y, width, height: 44, fontSize: 17, fontWeight: 600, cornerRadius: 10, fill: solid$2("rgba(18, 18, 28, 0.78)"), color: INK, ...extra });
+const shape = (type, name, x, y, width, height, color, extra = {}) => createNode(type, { name, x, y, width, height, fill: solid$2(color), stroke: null, ...extra });
 function roomControls(w, width = STAGE_W, height = STAGE_H) {
   const name = createNode("text", { name: "Room name", x: 28, y: 14, width: 600, height: 28, text: "Name", fontSize: 19, fontWeight: 700, color: ACCENT, autoSize: "none", bindings: { text: "room.speaker", visible: "room.speaking" } });
   const words = createNode("text", { name: "Room words", x: 28, y: 46, width: width - 216, height: 80, text: "What you see.", fontSize: 23, lineHeight: 1.4, color: INK, autoSize: "none", bindings: { text: "room.text" } });
   const more = createNode("text", { name: "Room more", x: width - 196, y: 100, width: 24, height: 24, text: "▼", fontSize: 15, color: INK, align: "center", autoSize: "none", decorative: true, bindings: { visible: "room.more" } });
-  const box = createNode("frame", { name: "Room box", x: 80, y: height - 170, width: width - 160, height: 140, cornerRadius: 14, fill: solid$1("rgba(18, 18, 28, 0.88)"), role: "status", bindings: { visible: "room.showing" }, children: [name, words, more] });
+  const box = createNode("frame", { name: "Room box", x: 80, y: height - 170, width: width - 160, height: 140, cornerRadius: 14, fill: solid$2("rgba(18, 18, 28, 0.88)"), role: "status", bindings: { visible: "room.showing" }, children: [name, words, more] });
   const carried = createNode("text", { name: "Carrying", x: 24, y: 20, width: 760, height: 26, text: "Hint coins: 3", fontSize: 16, color: INK, autoSize: "none", bindings: { text: "'Hint coins: ' + room.coins + (room.items.length ? '   Carrying: ' + room.items.map((i) => i.name).join(', ') : '')" } });
   const leave = button$1("Leave", "Leave", width - 24 - 140, 14, 140);
   onClick(w, leave, { kind: "action.storyBack", params: { result: "'left'" } });
@@ -15394,7 +16056,7 @@ function roomPage(name = "Room") {
   const door = look(shape("rect", "Door", 1180, 150, 90, 330, "#4a3a2c", { cornerRadius: 4 }), { text: "Locked. Through the keyhole: a garden shed." });
   const glint = (n, x, y, says) => look(shape("ellipse", n, x, y, 26, 26, "#f3d27a", { opacity: 0.35 }), { coins: 1, text: says });
   const coins = [glint("Glint on the shelf", 250, 160, "Something shines behind the books."), glint("Glint by the door", 1150, 640, "Something shines under the door.")];
-  const page2 = createArtboard({ name, width: W2, height: H2, background: solid$1(DARK), children: [wall, floor, window, shelf, desk, rug, door, ...coins], logic: w, canvasX: 0, canvasY: 0 });
+  const page2 = createArtboard({ name, width: W2, height: H2, background: solid$2(DARK), children: [wall, floor, window, shelf, desk, rug, door, ...coins], logic: w, canvasX: 0, canvasY: 0 });
   page2.children.push(...roomControls(w, W2, H2));
   return page2;
 }
@@ -15403,14 +16065,14 @@ function mapPage(name = "Map") {
   const H2 = STAGE_H;
   const w = { nodes: [], edges: [] };
   const heading2 = createNode("text", { name: "Heading", text: "Where to?", x: 80, y: 48, width: 800, height: 60, fontSize: 44, fontWeight: 700, color: INK, autoSize: "none", role: "heading", headingLevel: 1 });
-  const place = button$1("Place", "A place", 0, 0, 360, { height: 56, fontSize: 20, fill: solid$1("rgba(255, 255, 255, 0.92)"), color: DARK, bindings: { label: "item" } });
+  const place = button$1("Place", "A place", 0, 0, 360, { height: 56, fontSize: 20, fill: solid$2("rgba(255, 255, 255, 0.92)"), color: DARK, bindings: { label: "item" } });
   const list2 = createNode("frame", { name: "Places", x: 80, y: 140, width: 1120, height: 440, fill: null, repeat: { items: "story.places", layout: "grid", gap: 20, columns: 3 }, children: [place] });
   onClick(w, place, { kind: "action.storyGoTo", params: { where: "{story.places[event.index]}" } });
   const noneWords = createNode("text", { name: "Nowhere yet words", text: "Nowhere to go yet.", x: 20, y: 14, width: 320, height: 28, fontSize: 20, color: INK, autoSize: "none" });
-  const none = createNode("frame", { name: "Nowhere yet", x: 80, y: 140, width: 360, height: 56, cornerRadius: 10, fill: solid$1("#2b3a33"), bindings: { visible: "story.places.length == 0" }, children: [noneWords] });
+  const none = createNode("frame", { name: "Nowhere yet", x: 80, y: 140, width: 360, height: 56, cornerRadius: 10, fill: solid$2("#2b3a33"), bindings: { visible: "story.places.length == 0" }, children: [noneWords] });
   const back2 = button$1("Back", "Back", 80, H2 - 90, 200, { height: 54, fontSize: 20 });
   onClick(w, back2, { kind: "action.storyBack", params: { result: "''" } });
-  return createArtboard({ name, width: W2, height: H2, background: solid$1("#1e2a24"), children: [heading2, list2, none, back2], logic: w, canvasX: 0, canvasY: 0 });
+  return createArtboard({ name, width: W2, height: H2, background: solid$2("#1e2a24"), children: [heading2, list2, none, back2], logic: w, canvasX: 0, canvasY: 0 });
 }
 function addPage(d, page2) {
   const names = new Set(d.artboards.map((a) => a.name.toLowerCase()));
@@ -15467,7 +16129,7 @@ if story.result == "solved"
 Millie: We'll crack it tomorrow.
 -> end Still missing
 `;
-const find = (ab, name) => {
+const find$1 = (ab, name) => {
   let hit2;
   const look = (list2) => {
     for (const n of list2) {
@@ -15482,9 +16144,9 @@ function puzzleMystery() {
   const { project } = visualNovel();
   project.settings.title = "Puzzle mystery";
   const title = project.artboards.find((a) => a.name === "Title");
-  const heading2 = find(title, "Title");
+  const heading2 = find$1(title, "Title");
   if (heading2 && heading2.type === "text") heading2.text = "The missing trophy";
-  const sub = find(title, "Subtitle");
+  const sub = find$1(title, "Subtitle");
   if (sub && sub.type === "text") sub.text = "A puzzle mystery";
   project.variables.push({ id: uid("v"), name: "clues", type: "number", initial: 0 });
   const p1 = project.artboards.find((a) => a.puzzle);
@@ -15539,7 +16201,7 @@ function puzzleMystery() {
       item2("Give your mystery a title on the title screen", heading2, title),
       item2("Rewrite the case in the Story tab: the sample shows a room, three puzzles and a map"),
       item2("Put a background picture in the Clubroom and lay its places over the things in it (each has Look at)", void 0, room),
-      item2("Change the hidden coins and the key: their words, and what they give, under Look at", find(room, "Desk"), room),
+      item2("Change the hidden coins and the key: their words, and what they give, under Look at", find$1(room, "Desk"), room),
       item2("Write your own puzzles: the question on each page, and its title, value and hints under Puzzle", void 0, p1),
       item2("Check the second and third puzzles too", void 0, page2(p2)),
       item2("Open places on the Map from the script with [place ...], each with a # scene of the same name", void 0, map),
@@ -15548,8 +16210,8 @@ function puzzleMystery() {
   };
 }
 let L = lookFor(void 0);
-const solid = (color) => ({ type: "solid", color });
-const stroke = (color, width = 1.5) => ({ paint: solid(color), width });
+const solid$1 = (color) => ({ type: "solid", color });
+const stroke = (color, width = 1.5) => ({ paint: solid$1(color), width });
 const text = (name, value, x, y, width, extra = {}) => createNode("text", { name, text: value, x, y, width, fontSize: 18, color: L.text, ...extra });
 const heading$1 = (name, value, x, y, width, extra = {}) => text(name, value, x, y, width, { fontSize: 34, fontWeight: 700, role: "heading", headingLevel: 1, ...extra });
 const button = (name, label, x, y, width = 180, primary = true) => createNode("button", {
@@ -15560,7 +16222,7 @@ const button = (name, label, x, y, width = 180, primary = true) => createNode("b
   width,
   height: 46,
   cornerRadius: 10,
-  fill: solid(primary ? L.button : L.background),
+  fill: solid$1(primary ? L.button : L.background),
   stroke: primary ? null : stroke(L.border),
   color: primary ? L.onButton : L.text,
   fontSize: 16,
@@ -15578,7 +16240,7 @@ function base(name, boardName, width = 960, height = 640) {
   ab.height = height;
   project.themes = starterThemes();
   L = lookFor(project.themes);
-  ab.background = solid(L.background);
+  ab.background = solid$1(L.background);
   project.fonts.push({ family: "Open Sans", source: "google", weights: [400, 600, 700] });
   return { project, ab };
 }
@@ -15659,7 +16321,7 @@ function flipCards() {
       width: 260,
       height: 320,
       cornerRadius: 16,
-      fill: solid(L.surface),
+      fill: solid$1(L.surface),
       stroke: stroke(L.primary, 2),
       clip: false,
       bindings: { visible: `!${v.name}` },
@@ -15672,7 +16334,7 @@ function flipCards() {
       width: 260,
       height: 320,
       cornerRadius: 16,
-      fill: solid(L.background),
+      fill: solid$1(L.background),
       stroke: stroke(L.success, 2),
       clip: false,
       bindings: { visible: v.name },
@@ -15723,7 +16385,7 @@ function sorting() {
     width: 400,
     height: 220,
     cornerRadius: 16,
-    fill: solid(tint),
+    fill: solid$1(tint),
     stroke: stroke(L.border, 2),
     clip: false,
     dropZone: { accepts: [tag], label },
@@ -15747,7 +16409,7 @@ function sorting() {
       width: 180,
       height: 56,
       cornerRadius: 12,
-      fill: solid(L.background),
+      fill: solid$1(L.background),
       stroke: stroke(L.primary, 2),
       clip: false,
       shadow: { x: 0, y: 2, blur: 6, spread: 0, color: "rgba(16,24,40,0.18)" },
@@ -15791,14 +16453,14 @@ function branching() {
   const { project, ab } = base("Branching story", "Opening");
   const scene = (board, h, body, x) => {
     board.canvasX = x;
-    board.background = solid(L.background);
+    board.background = solid$1(L.background);
     const t2 = heading$1(`${board.name} title`, h, 80, 60, 800);
     const b = text(`${board.name} text`, body, 80, 140, 800, { fontSize: 22, color: L.text });
     board.children.push(t2, b);
     return { t: t2, b };
   };
   const mk = (name, x) => {
-    const board = createArtboard({ name, width: ab.width, height: ab.height, background: solid(L.background), canvasX: x });
+    const board = createArtboard({ name, width: ab.width, height: ab.height, background: solid$1(L.background), canvasX: x });
     project.artboards.push(board);
     return board;
   };
@@ -15837,13 +16499,13 @@ function branching() {
 }
 function timelineIntro() {
   const { project, ab } = base("Animated intro", "Intro");
-  ab.background = solid("#1e1e1e");
-  const bar = createNode("rect", { name: "Accent bar", x: 120, y: 250, width: 240, height: 8, cornerRadius: 4, fill: solid("#ffb448"), originX: 0, originY: 0.5 });
+  ab.background = solid$1("#1e1e1e");
+  const bar = createNode("rect", { name: "Accent bar", x: 120, y: 250, width: 240, height: 8, cornerRadius: 4, fill: solid$1("#ffb448"), originX: 0, originY: 0.5 });
   const title = heading$1("Intro title", "Your title arrives here", 120, 150, 720, { fontSize: 56, color: "#ffffff", opacity: 0 });
   const sub = text("Intro subtitle", "A line that says what this is about", 120, 280, 720, { fontSize: 24, color: "#cacaca", opacity: 0 });
   const replay = button("Replay", "Replay", 120, 400, 140, false);
   replay.opacity = 0;
-  replay.fill = solid("#ffb448");
+  replay.fill = solid$1("#ffb448");
   replay.color = "#1e1e1e";
   replay.stroke = null;
   ab.children.push(bar, title, sub, replay);
@@ -18129,6 +18791,194 @@ function describeIt(sentence, project, ab, selectedLayerId = "") {
   }
   return { recipe: main.recipe, answers: main.answers, trigger: tr.trigger, when, then, only, otherwise, layerId, sentence: said, missing: [...new Set(missing)], ignored: lost };
 }
+const solid = (color) => ({ type: "solid", color });
+function freeName(d, base2) {
+  const used = new Set(d.variables.map((v) => v.name));
+  if (!used.has(base2)) return base2;
+  for (let i = 2; ; i++) if (!used.has(`${base2}${i}`)) return `${base2}${i}`;
+}
+function addAccordion(d, abId, kind = "accordion", opts2 = {}) {
+  const ab = d.artboards.find((a) => a.id === abId);
+  if (!ab) return null;
+  const l = lookFor(d.themes);
+  const width = Math.min(560, Math.max(240, ab.width - 80));
+  const at = opts2.at ?? { x: Math.round((ab.width - width) / 2), y: 40 };
+  const v = { id: uid("v"), name: freeName(d, kind === "tabs" ? "openTab" : "openSection"), label: kind === "tabs" ? "Tab showing" : "Section open", type: "number", initial: 0 };
+  d.variables.push(v);
+  const frame = kind === "tabs" ? tabStrip(l, width, v.id, v.name) : accordionFrame(l, width, v.id);
+  frame.x = at.x;
+  frame.y = at.y;
+  ab.children.push(frame);
+  return frame.id;
+}
+const openState = (variable2, index, props) => ({ id: uid("st"), name: "Open", when: "expr", expr: `${variable2} == ${index}`, props });
+const FOLD = { duration: 220, ease: "easeOut" };
+const HEADER_H = CONTROL_H + SPACE.s;
+function accordionFrame(l, width, variable2) {
+  const section = (i) => createNode("frame", {
+    name: `Section ${i + 1}`,
+    width,
+    height: 96,
+    fill: solid(l.background),
+    clip: true,
+    layout: { ...defaultAutoLayout("column"), gap: 0, padding: pad(0), align: "stretch", hugHeight: true, animate: { ...FOLD, enter: "fade", exit: "fade", hold: false } },
+    children: [
+      createNode("button", {
+        name: `Heading ${i + 1}`,
+        label: `Section ${i + 1}`,
+        width,
+        height: HEADER_H,
+        fill: solid(l.background),
+        color: l.text,
+        fontSize: TYPE.body,
+        fontWeight: 600,
+        align: "left",
+        paddingX: SPACE.l,
+        cornerRadius: 0
+      }),
+      createNode("text", {
+        name: `Panel ${i + 1}`,
+        text: "What this section is about.",
+        width: width - SPACE.l * 2,
+        height: 22,
+        fontSize: TYPE.body,
+        lineHeight: 1.5,
+        color: l.text,
+        autoSize: "height",
+        //lined up with the heading's own words, close under them, with room below before the next section's line
+        layoutItem: { margin: { top: 0, right: SPACE.l, bottom: SPACE.l + SPACE.xs, left: SPACE.l } }
+      })
+    ]
+  });
+  return createNode("frame", {
+    name: "Accordion",
+    width,
+    height: 300,
+    //the gap between sections shows this through, which is the hairline between them
+    fill: solid(l.border),
+    stroke: { paint: solid(l.border), width: 1, align: "inside" },
+    cornerRadius: RADIUS.card,
+    clip: true,
+    layout: { ...defaultAutoLayout("column"), gap: 1, padding: pad(0), align: "stretch", hugHeight: true, animate: { ...FOLD } },
+    disclosure: { open: "one", variable: variable2, toggle: true },
+    children: [section(0), section(1), section(2)]
+  });
+}
+function tabStrip(l, width, variable2, name) {
+  const tabW = Math.min(128, Math.floor((width - SPACE.xs * 2) / 3));
+  const tab = (i) => createNode("button", {
+    name: `Tab ${i + 1}`,
+    label: `Tab ${i + 1}`,
+    width: tabW,
+    height: CONTROL_H,
+    fill: null,
+    color: l.text,
+    fontSize: TYPE.body,
+    fontWeight: 400,
+    cornerRadius: 0,
+    states: [openState(name, i, { fontWeight: 600, shadow: { x: 0, y: -3, blur: 0, spread: 0, color: l.button, inset: true } })]
+  });
+  const panel = (i) => createNode("frame", {
+    name: `Panel ${i + 1}`,
+    width,
+    height: 62,
+    fill: null,
+    clip: false,
+    layout: { ...defaultAutoLayout("column"), gap: SPACE.m, padding: pad(SPACE.l + SPACE.xs, SPACE.l), align: "start", hugHeight: true },
+    children: [createNode("text", { name: `Words ${i + 1}`, text: `What tab ${i + 1} is about.`, width: width - SPACE.l * 2, height: 22, fontSize: TYPE.body, lineHeight: 1.5, color: l.text, autoSize: "height" })]
+  });
+  const panels = createNode("frame", {
+    name: "Panels",
+    width,
+    height: 120,
+    fill: null,
+    clip: true,
+    layout: { ...defaultAutoLayout("column"), gap: 0, padding: pad(0), align: "stretch", hugHeight: true, animate: { ...FOLD, enter: "fade" } },
+    children: [panel(0), panel(1), panel(2)]
+  });
+  const list2 = createNode("frame", {
+    name: "Tab list",
+    width,
+    height: CONTROL_H,
+    fill: null,
+    shadow: { x: 0, y: -1, blur: 0, spread: 0, color: l.border, inset: true },
+    clip: false,
+    layout: { ...defaultAutoLayout("row"), gap: SPACE.xs, padding: pad(0), align: "start", hugHeight: true },
+    children: [tab(0), tab(1), tab(2)]
+  });
+  return createNode("frame", {
+    name: "Tabs",
+    width,
+    height: 164,
+    fill: null,
+    clip: false,
+    layout: { ...defaultAutoLayout("column"), gap: 0, padding: pad(0), align: "stretch", hugHeight: true, animate: { ...FOLD } },
+    disclosure: { open: "one", variable: variable2, panels: panels.id, tabs: list2.id },
+    children: [list2, panels]
+  });
+}
+function addSection(d, abId, frameId) {
+  const ab = d.artboards.find((a) => a.id === abId);
+  const frame = ab && find(ab.children, frameId);
+  if (!frame || !("children" in frame) || !frame.disclosure) return;
+  const kids = frame.children;
+  if (frame.disclosure.panels) {
+    const panels = kids.find((c2) => c2.id === frame.disclosure.panels);
+    const list2 = frame.disclosure.tabs ? kids.find((c2) => c2.id === frame.disclosure.tabs) : void 0;
+    const home = list2?.children ?? kids;
+    const tabs = home.filter((c2) => c2.id !== frame.disclosure.panels);
+    const last2 = tabs[tabs.length - 1];
+    if (!last2 || !panels) return;
+    const n2 = tabs.length + 1;
+    const copy2 = JSON.parse(JSON.stringify(last2));
+    reid(copy2);
+    copy2.name = `Tab ${n2}`;
+    copy2.label = `Tab ${n2}`;
+    renumber(copy2, n2 - 1);
+    if (list2) home.push(copy2);
+    else home.splice(home.indexOf(panels), 0, copy2);
+    const lastPanel = panels.children[panels.children.length - 1];
+    if (lastPanel) {
+      const p = JSON.parse(JSON.stringify(lastPanel));
+      reid(p);
+      p.name = `Panel ${n2}`;
+      panels.children.push(p);
+    }
+    return;
+  }
+  const last = kids[kids.length - 1];
+  if (!last) return;
+  const copy = JSON.parse(JSON.stringify(last));
+  reid(copy);
+  const n = kids.length + 1;
+  copy.name = `Section ${n}`;
+  if ("children" in copy && copy.children[0]) {
+    copy.children[0].name = `Heading ${n}`;
+    copy.children[0].label = `Section ${n}`;
+    renumber(copy.children[0], n - 1);
+  }
+  kids.push(copy);
+}
+function renumber(header, index) {
+  for (const st of header.states ?? []) {
+    st.id = uid("st");
+    if (st.expr) st.expr = st.expr.replace(/== \d+$/, `== ${index}`);
+  }
+}
+function reid(n) {
+  n.id = uid("n");
+  for (const c2 of n.children ?? []) reid(c2);
+}
+function find(list2, id) {
+  for (const n of list2) {
+    if (n.id === id) return n;
+    if ("children" in n && Array.isArray(n.children)) {
+      const hit2 = find(n.children, id);
+      if (hit2) return hit2;
+    }
+  }
+  return null;
+}
 const MAX_PAGES = 12;
 const MAX_ELEMENTS = 40;
 const MAX_ITEMS = 30;
@@ -18316,6 +19166,55 @@ function questionLayer(run2, ab, el, parent, label) {
   if (frame && str$1(el.name, 60)) frame.name = uniqueName(nodeNames(ab).filter((n) => n !== frame.name), str$1(el.name, 60));
   return id;
 }
+function disclosureLayer(run2, ab, el, kind, width) {
+  const sections = list(rec(el).sections, 8).map(rec).map((x) => ({ heading: str$1(x.heading ?? x.title ?? x.label, 80), text: str$1(x.text ?? x.body, 1500) })).filter((x) => x.heading);
+  if (!sections.length) {
+    run2.problems.push(`${ab.name}: ${kind === "tabs" ? "tabs need" : "an accordion needs"} "sections": [{"heading": "...", "text": "..."}]`);
+    return null;
+  }
+  const id = addAccordion(run2.p, ab.id, kind);
+  if (!id) return null;
+  const at = ab.children.findIndex((n) => n.id === id);
+  const frame = ab.children[at];
+  for (let i = 3; i < sections.length; i++) addSection(run2.p, ab.id, id);
+  ab.children.splice(at, 1);
+  const w = Math.min(width, 640);
+  const words = (n, text2, inner) => {
+    Object.assign(n, { text: text2, width: inner, height: textHeight(text2, 15, inner, 400, 1.5) });
+    delete n.runs;
+  };
+  frame.width = w;
+  if (kind === "accordion") {
+    frame.children.splice(sections.length);
+    sections.forEach((x, i) => {
+      const sec = frame.children[i];
+      sec.name = `${x.heading} section`;
+      sec.width = w;
+      const [head, panel] = sec.children;
+      Object.assign(head, { name: `${x.heading} heading`, label: x.heading, width: w });
+      panel.name = `${x.heading} text`;
+      words(panel, x.text || " ", w - 32);
+    });
+  } else {
+    const tabs = frame.children.find((c2) => c2.id === frame.disclosure?.tabs);
+    const panels = frame.children.find((c2) => c2.id === frame.disclosure?.panels);
+    if (!tabs || !panels) return null;
+    tabs.children.splice(sections.length);
+    panels.children.splice(sections.length);
+    tabs.width = w;
+    panels.width = w;
+    sections.forEach((x, i) => {
+      Object.assign(tabs.children[i], { name: `${x.heading} tab`, label: x.heading, width: Math.min(160, Math.max(96, x.heading.length * 9 + 32)) });
+      const panel = panels.children[i];
+      panel.name = `${x.heading} panel`;
+      panel.width = w;
+      words(panel.children[0], x.text || " ", w - 32);
+    });
+  }
+  if (str$1(el.name, 60)) frame.name = str$1(el.name, 60);
+  run2.notes.push(`${ab.name}: ${kind === "tabs" ? "tabs" : "an accordion"} with ${sections.map((x) => x.heading).join(", ")}`);
+  return frame;
+}
 function newPage(run2, spec, name, like) {
   const p = run2.p;
   const right = Math.max(0, ...p.artboards.map((a) => a.canvasX + a.width));
@@ -18417,6 +19316,16 @@ function fillPage(run2, ab, spec, isNew, like) {
         }
         return;
       }
+      case "accordion":
+      case "tabs": {
+        if (into !== stack2) {
+          run2.problems.push(`${ab.name}: ${type === "tabs" ? "tabs have" : "an accordion has"} to sit on its own in the page, not inside a row`);
+          return;
+        }
+        const f2 = disclosureLayer(run2, ab, el, type, width);
+        if (f2) place(el, f2, into);
+        return;
+      }
       case "row": {
         const items = list(el.items, 6);
         const row2 = createNode("frame", {
@@ -18434,7 +19343,7 @@ function fillPage(run2, ab, spec, isNew, like) {
         return;
       }
       default:
-        run2.problems.push(`${ab.name}: "${type || "an element with no type"}" is not something a blueprint can make (heading, text, list, image, button, shape, question, row)`);
+        run2.problems.push(`${ab.name}: "${type || "an element with no type"}" is not something a blueprint can make (heading, text, list, image, button, shape, question, accordion, tabs, row)`);
     }
   };
   if (titleText && !title) build({ type: "heading", level: 1, text: titleText, name: "Page title" }, stack2, box.w);
@@ -24898,7 +25807,7 @@ See [Using this help](help) for the detail.
 
 Short, specific requests work best.
 
-**How it builds:** it uses the editor's own kit (the question builder, Describe it, your page's look and theme colours), so what it makes matches what you'd make by hand. It checks its work before it answers.
+**How it builds:** it uses the editor's own kit (the question builder, accordions and tabs, Describe it, your page's look and theme colours), so what it makes matches what you'd make by hand. Ask for the brand kit and it adds it and puts the kit's header, footer and logo on the pages you name, locked, as **Add with starter items** does. It checks its work before it answers, and most requests take under half a minute.
 
 **Free answers:** "How do I..." questions are answered from this help, with links to the best topics and an **Ask Ixia anyway** button. One behaviour on a selected layer, such as "when clicked go to the next page", is done on the spot with Describe it, and the panel says **Done without using the AI**. Neither uses any of Ixia's allowance.
 
@@ -33060,6 +33969,46 @@ Problems now in the project:
     run: async (a) => {
       const problems = validate(await loadProject(String(a.project_id)));
       return problems.length ? `- ${problems.join("\n- ")}` : "No problems found.";
+    }
+  },
+  {
+    name: "use_brand_kit",
+    description: 'Put a brand kit on pages, as Add with starter items does in the Libraries tab: the kit is added to the project (its colours and text styles) and the header, footer and logo it marks for new pages are placed on each page, locked so they stay on brand. Use it whenever the designer asks for the brand kit, branding, or the UniSQ header and footer. kit is its name or id; leave it out when only one is available, or give "?" to list them. pages are the pages to put it on, by name or id (the first page when left out).',
+    inputSchema: S({ project_id: str("Project id"), kit: str('The brand kit, by name or id. "?" lists them'), pages: { type: "array", items: { type: "string" }, description: "Pages by name or id" } }, ["project_id"]),
+    run: async (a) => {
+      const kits = (await api("libraries")).filter((l) => l.brand);
+      const asked = typeof a.kit === "string" ? a.kit.trim() : "";
+      const names = kits.map((k) => `"${k.name}"`).join(", ");
+      if (!kits.length) return "No brand kit is shared with this person, so there is nothing to add. Say so to the designer: the people who look after the brand publish kits.";
+      if (asked === "?") return `Brand kits available: ${names}.`;
+      const info = asked ? kits.find((k) => k.id === asked || k.name.toLowerCase() === asked.toLowerCase()) : kits.length === 1 ? kits[0] : null;
+      if (!info) throw new Error(asked ? `No brand kit called "${asked}". Available: ${names}.` : `There is more than one brand kit (${names}): say which.`);
+      const { snapshot } = await api(`libraries/${encodeURIComponent(info.id)}`);
+      const content = { ...snapshot, brand: true };
+      const s = join(String(a.project_id));
+      await s.ready;
+      const before = await loadProject(s.projectId);
+      const wanted = a.pages?.length ? a.pages.map(String) : [];
+      const own = before.artboards.filter((ab) => !ab.library && !ab.overlay);
+      const hosts = wanted.length ? wanted.map((w) => own.find((ab) => ab.id === w || ab.name.toLowerCase() === w.toLowerCase())) : own.slice(0, 1);
+      const lost = wanted.filter((_, i) => !hosts[i]);
+      if (lost.length) throw new Error(`No page called ${lost.map((x) => `"${x}"`).join(", ")}. Pages: ${own.map((ab) => ab.name).join(", ")}.`);
+      const starters = content.components.filter((c2) => content.artboards.find((ab) => ab.id === c2.id)?.brandPlace).map((c2) => c2.id);
+      for (const id of missingAssets(before, content, starters)) {
+        const headers = ctx().sessionId ? { "X-Session-ID": ctx().sessionId } : {};
+        const got = await fetch(`${ctx().base}/api/libraries/${encodeURIComponent(info.id)}/assets/${encodeURIComponent(id)}`, { headers });
+        if (!got.ok) throw new Error(`Could not copy one of the kit's pictures (${got.status})`);
+        const put = await fetch(`${ctx().base}/api/projects/${encodeURIComponent(s.projectId)}/assets/${encodeURIComponent(id)}`, { method: "PUT", headers: { ...headers, "Content-Type": got.headers.get("content-type") || "application/octet-stream" }, body: await got.arrayBuffer() });
+        if (!put.ok) throw new Error(`Could not copy one of the kit's pictures into the project (${put.status})`);
+      }
+      const after = structuredClone(before);
+      const placed = [];
+      for (const host of hosts) placed.push(...startFromBrandKit(after, info, content, host.id).map(() => host.name));
+      const ops = diff(before, after);
+      if (ops.length) await api(`projects/${encodeURIComponent(s.projectId)}/ops`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ clientId: s.clientId, ops }) });
+      const items = content.components.filter((c2) => starters.includes(c2.id)).map((c2) => content.artboards.find((ab) => ab.id === c2.id)?.name || c2.id);
+      if (!starters.length) return `Added the brand kit "${info.name}" (its colours and text styles). It marks nothing to place on new pages, so nothing was placed.`;
+      return `Added the brand kit "${info.name}" and placed ${items.join(", ")} on ${hosts.map((h) => h.name).join(", ")} (${placed.length} items, locked to the brand; words the kit marks editable can be changed). Lay the rest of each page out around them: they sit at the edges of the page.`;
     }
   },
   {

@@ -151,10 +151,11 @@ describe('the agy run', () => {
     expect(third.calls[0].args[1]).toContain('Call get_overview before editing');
   });
 
-  it('keeps the first prompt small however big the project is', async () => {
+  it('keeps the first prompt to about 12 KB however big the project is', async () => {
     const { spawn, calls } = fakeSpawn(ok());
     await ag.run({ cfg: cfg(), spawn, grant: {}, context: async () => 'x'.repeat(50000), emit: () => {} }, { projectName: 'P', message: 'hi', state: {} });
-    expect(calls[0].args[1].length).toBeLessThan(5000);
+    //the outline and the open page in full, and no more: about 12 KB
+    expect(calls[0].args[1].length).toBeLessThan(13000);
   });
 
   it('counts usage from the stream, and says what it is doing', async () => {
@@ -299,12 +300,28 @@ describe('the ixia-chat tools', () => {
     await ask('tools/call', { name: 'get_overview', arguments: {} });
     expect(grant.beforeEdit).not.toHaveBeenCalled();
     await ask('tools/call', { name: 'edit', arguments: { changes: [{ op: 'delete', id: 'r1' }] } });
-    await ask('tools/call', { name: 'build', arguments: { blueprint: { pages: [] } } });
+    await ask('tools/call', { name: 'build', arguments: { blueprint: { pages: [{ name: 'Quiz' }] } } });
     expect(grant.beforeEdit).toHaveBeenCalledTimes(1);
     expect(events.filter((e) => e.type !== 'status')).toEqual([{ type: 'changed', revision: 'rev-before' }, { type: 'touched' }]);
     expect(events.filter((e) => e.type === 'status').map((e) => e.text)).toEqual(['Reading the project', 'Building it in your project', 'Building it in your project']);
     expect(grant.changed).toBe(true);
     expect(grant.known).toEqual({ a: 1 });
+  });
+
+  it('takes arguments and a blueprint sent as JSON text, and says so when a blueprint is empty', async () => {
+    const { ask, ran, deps } = setup();
+    const bp = { pages: [{ name: 'Quiz', elements: [] }] };
+    await ask('tools/call', { name: 'get_overview', arguments: JSON.stringify(JSON.stringify({ artboard_id: 'a1' })) });
+    expect(ran[0].args).toEqual({ artboard_id: 'a1', project_id: 'p1' });
+    await ask('tools/call', { name: 'build', arguments: JSON.stringify({ blueprint: JSON.stringify(bp) }) });
+    expect(deps.build).toHaveBeenLastCalledWith(bp, null);
+    //the blueprint's own fields at the top level count too
+    await ask('tools/call', { name: 'build', arguments: bp });
+    expect(deps.build).toHaveBeenCalledTimes(2);
+    const empty = await ask('tools/call', { name: 'build', arguments: { blueprint: {} } });
+    expect(empty.result.isError).toBe(true);
+    expect(empty.result.content[0].text).toMatch(/came through empty/);
+    expect(deps.build).toHaveBeenCalledTimes(2);
   });
 
   it('changes nothing when the restore point cannot be saved', async () => {
@@ -340,7 +357,8 @@ describe('the allowance', () => {
     },
   });
   const NOW = Date.parse('2026-11-28T12:00:00Z');
-  const c = cfg();
+  //a Gemini model: these are about the Gemini windows (the default Claude one watches the other group, tested below)
+  const c = cfg({ model: 'gemini-4-neon-low' });
 
   it('reads the 5 hour and weekly windows for the model group', () => {
     expect(ag.parseUsage(usage(0.64, 0.91), c, NOW)).toMatchObject({ exhausted: false, resetAt: null });
@@ -348,7 +366,8 @@ describe('the allowance', () => {
     //both out: the week is the one that governs
     expect(ag.parseUsage(usage(0, 0), c, NOW)).toMatchObject({ exhausted: true, resetAt: Date.parse('2026-12-05T10:02:18Z') });
     //a Claude model watches the other group
-    expect(ag.parseUsage(usage(0.5, 0.5), { ...c, model: 'claude-sonnet-5-5' }, NOW)?.exhausted).toBe(true);
+    expect(ag.parseUsage(usage(0.5, 0.5), { ...c, model: 'claude-sonnet-5-5-low' }, NOW)?.exhausted).toBe(true);
+    expect(ag.groupFor(cfg())).toBe('3p');
     expect(ag.parseUsage({ nope: 1 }, c, NOW)).toBeNull();
   });
 

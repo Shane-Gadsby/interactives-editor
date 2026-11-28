@@ -74,6 +74,20 @@ describe('the guard', () => {
     expect(say(tool('read_file', { Path: 42 }))).toBe('deny');
   });
 
+  it('lets it read back a long tool answer agy saved for this conversation, and no other', () => {
+    const steps = (c: string) => path.join(home, '.gemini', 'antigravity-cli', 'brain', c, '.system_generated', 'steps', '2');
+    for (const c of ['conv-aaaa-1111', 'conv-bbbb-2222']) {
+      fs.mkdirSync(steps(c), { recursive: true });
+      fs.writeFileSync(path.join(steps(c), 'output.txt'), 'long answer');
+    }
+    const read = (c: string, file: string) => guard.decide({ ...tool('read_file', { Path: file }), conversationId: c }, { HOME: home }).decision;
+    expect(read('conv-aaaa-1111', path.join(steps('conv-aaaa-1111'), 'output.txt'))).toBe('allow');
+    expect(read('conv-aaaa-1111', path.join(steps('conv-bbbb-2222'), 'output.txt'))).toBe('deny');
+    //the rest of the conversation's folder (its transcript) stays out
+    expect(read('conv-aaaa-1111', path.join(home, '.gemini', 'antigravity-cli', 'brain', 'conv-aaaa-1111', '.system_generated'))).toBe('deny');
+    expect(read('../..', path.join(steps('conv-aaaa-1111'), 'output.txt'))).toBe('deny');
+  });
+
   it('refuses a symlink that leads out', () => {
     const link = path.join(home, 'refs-link');
     try {
@@ -134,10 +148,13 @@ describe('the workspace', () => {
     expect(files.filter((f) => /\.(c|m)?js$/.test(f)).map((f) => path.relative(ws, f).split(path.sep).join('/'))).toEqual(['.agents/hooks/guard.mjs']);
   });
 
-  it('has the rule under 2 KB and skills with a name and description', () => {
+  it('has a rule agy reads whole, carrying the tools, the blueprint format and the edit ops, and skills with a name and description', () => {
     const rule = path.join(ws, '.agents', 'rules', 'AGENTS.md');
-    if (!fs.existsSync(rule)) return;
-    expect(fs.statSync(rule).size).toBeLessThan(2048);
+    //agy cuts a rule file at 24,000 bytes
+    expect(fs.statSync(rule).size).toBeLessThan(24000);
+    const text = fs.readFileSync(rule, 'utf8');
+    for (const part of ['## The tools', '- build(blueprint: object)', '- use_brand_kit(', '## build: the blueprint format', '"type":"accordion"', '## edit: every op', 'set_props {']) expect(text, part).toContain(part);
+    expect(text).not.toMatch(/\u2014/);
     const dir = path.join(ws, '.agents', 'skills');
     for (const s of fs.existsSync(dir) ? fs.readdirSync(dir) : []) {
       const t = fs.readFileSync(path.join(dir, s, 'SKILL.md'), 'utf8');

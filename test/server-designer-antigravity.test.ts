@@ -233,6 +233,43 @@ describe('a request on Antigravity', () => {
   });
 });
 
+describe('the brand kit', () => {
+  it('use_brand_kit adds the kit and places its header, locked, on the pages asked for', async () => {
+    const pat: User = { username: 'pat', power: true } as User;
+    //a kit as the editor makes one: a whole project, with a header page published and marked to go on new pages
+    const kit: any = createProject('UniSQ kit');
+    kit.id = 'prkitagy01';
+    kit.settings.library = true;
+    Object.assign(kit.artboards[0], { id: 'hdr', name: 'Header', width: 400, height: 60, publish: true, brandPlace: 'top' });
+    kit.artboards[0].children.push(createNode('text', { id: 't1', name: 'Course name', text: 'Course', brandEditable: true } as any));
+    expect((await h.call('PUT', '/api/projects/prkitagy01', { user: ann, json: { project: kit, rev: 0 } })).status).toBe(200);
+    expect((await h.call('POST', '/api/projects/prkitagy01/library/publish', { user: ann, json: {} })).status).toBe(200);
+    expect((await h.call('PUT', '/api/projects/prkitagy01/library/brand', { user: pat, json: { brand: true } })).json).toEqual({ brand: true });
+    //a second page to put it on too
+    const p = await getProject();
+    p.artboards.push({ ...structuredClone(p.artboards[0]), id: 'ablast', name: 'Last', children: [] });
+    expect((await h.call('PUT', `/api/projects/${id}`, { user: ann, json: { project: p, rev: (await h.call('GET', `/api/projects/${id}/rev`, { user: ann })).json.rev } })).status).toBe(200);
+
+    plan({ steps: [{ call: 'use_brand_kit', arguments: { kit: '?' } }, { call: 'use_brand_kit', arguments: { pages: ['Page 1', 'last'], project_id: 'someone-elses' } }], reply: 'Done.' });
+    const r = await ask('Put the brand kit on the first and last pages');
+    expect(r.events.map((e) => e.type)).toEqual(expect.arrayContaining(['changed', 'reply']));
+    const [, listed, used] = answers();
+    expect(listed.body.result.content[0].text).toContain('"UniSQ kit"');
+    expect(used.body.result.isError).toBeFalsy();
+    expect(used.body.result.content[0].text).toMatch(/placed Header on Page 1, Last/);
+
+    const after = await getProject();
+    expect(after.libraries.find((l: any) => l.id === 'prkitagy01')?.brand).toBeTruthy();
+    const copy = after.artboards.find((a: any) => a.library?.libraryId === 'prkitagy01');
+    expect(copy.library.brand).toBe(true);
+    for (const name of ['Page 1', 'Last']) {
+      const page = after.artboards.find((a: any) => a.name === name);
+      expect(page.children.some((n: any) => n.type === 'instance' && n.artboardId === copy.id), name).toBe(true);
+    }
+    expect(h.db.revisions.docs.some((d: any) => d.project === id && d.name === 'Before Ixia')).toBe(true);
+  });
+});
+
 describe('the day\'s ceilings', () => {
   it('hides Ask Ixia once the day\'s requests are used, until midnight', async () => {
     usage(0.8);
@@ -264,7 +301,7 @@ describe('when the allowance runs out', () => {
     expect(runsOf()).toHaveLength(before);
     expect(audits('designer-allocation').length).toBeGreaterThanOrEqual(1);
     //the audit row says why, without the request
-    const row = audits('designer-run').find((d: any) => d.detail.outcome === 'limit');
+    const row: any = audits('designer-run').find((d: any) => d.detail.outcome === 'limit');
     expect(row.detail.why).toContain('RESOURCE_EXHAUSTED');
     expect(row.detail.why).not.toContain('Make it red');
   });

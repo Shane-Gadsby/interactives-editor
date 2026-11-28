@@ -13,6 +13,7 @@ import { getTopic, topicBody } from '../src/help/topics';
 const COVERED: Record<string, [topic: string, phrase: string][]> = {
   'Ask Ixia is back': [['activity-designer', 'builds it in your open project'], ['activity-designer', 'Undo what Ixia did'], ['activity-designer', 'Before Ixia']],
   'Free answers from Ask Ixia': [['activity-designer', 'Done without using the AI'], ['activity-designer', 'Ask Ixia anyway'], ['interactions', 'Ask Ixia']],
+  'Ask Ixia is quicker and builds better': [['activity-designer', 'accordions and tabs'], ['activity-designer', 'Ask for the brand kit']],
   'Ask Ixia goes away when its usage runs out': [['activity-designer', 'only shows while Ixia has usage left']],
   'The story as nodes, and story events': [['story-dialogue', 'The Dialogue view'], ['story-dialogue', '+ Choice'], ['story-dialogue', 'On story choice']],
   'Sound captions in stories': [['story-game', 'Sound captions:']],

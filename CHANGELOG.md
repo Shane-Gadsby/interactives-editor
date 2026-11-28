@@ -260,6 +260,7 @@
 - New branded set Listen, watch and capture, starting with Observe and tag a performance: tag moments in a recording by category (buttons or keys 1 to 6), then compare against the expert's tags on one timeline, agreement within a window.
 - **Ask Ixia is back**: the round Ixia button at the bottom right of the canvas opens a chat that builds what you describe in your open project while you watch, with the question builder, Describe it and your page's own look. It saves a version called **Before Ixia** first, and **Undo what Ixia did** puts the project back in one click.
 - **Free answers from Ask Ixia**: "How do I..." questions are answered from the help with links (and an **Ask Ixia anyway** button), and one behaviour on a selected layer is done on the spot with Describe it. Neither uses Ixia's allowance.
+- **Ask Ixia is quicker and builds better**: most requests take 15 to 30 seconds instead of one to two minutes. It puts your brand kit's header, footer and logo on the pages you ask for, makes accordions and tabs the way **Add accordion** does, gives a quiz an intro, one question a page and a results page, and splits anything that would run off the bottom of a page.
 - **Ask Ixia goes away when its usage runs out**: it shares one allowance with a limit every few hours and every week, so when that's used up the button disappears by itself, even mid-chat, and comes back when the allowance refreshes. Nothing you or Ixia made is lost.
 
 ## Unreleased

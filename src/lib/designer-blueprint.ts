@@ -4,6 +4,7 @@ import { describeIt } from './describe-it';
 import { friendlyIdentifier } from './friendly-names';
 import { RECIPE_BY_ID, applyBehaviour, buildBehaviour, incomplete } from './recipes';
 import { addQuestion, setQuestionSettings } from './question-kit';
+import { addAccordion, addSection } from './accordion-kit';
 import { lookDefaults, lookFor } from './themes';
 
 /**
@@ -345,6 +346,65 @@ function questionLayer(run: Run, ab: Artboard, el: BpElement, parent: ContainerN
 //---------------------------------------------------------------------------------------------------------------------
 //Pages
 
+/**
+ * An accordion or a set of tabs, made by the editor's own kit (Add accordion), so the clicking, the showing, the keyboard
+ * and aria-expanded are the frame's own job with no interaction nodes. One section a heading, named after it so "show the
+ * Birds section" finds it. Added to the page, then lifted out for the caller to place in the column.
+ */
+function disclosureLayer(run: Run, ab: Artboard, el: BpElement, kind: 'accordion' | 'tabs', width: number): FrameNode | null {
+  const sections = list(rec(el).sections, 8)
+    .map(rec)
+    .map((x) => ({ heading: str(x.heading ?? x.title ?? x.label, 80), text: str(x.text ?? x.body, 1500) }))
+    .filter((x) => x.heading);
+  if (!sections.length) {
+    run.problems.push(`${ab.name}: ${kind === 'tabs' ? 'tabs need' : 'an accordion needs'} "sections": [{"heading": "...", "text": "..."}]`);
+    return null;
+  }
+  const id = addAccordion(run.p, ab.id, kind);
+  if (!id) return null;
+  const at = ab.children.findIndex((n) => n.id === id);
+  const frame = ab.children[at] as FrameNode;
+  // the kit starts with three; more are copies of the last, fewer drop the rest
+  for (let i = 3; i < sections.length; i++) addSection(run.p, ab.id, id);
+  ab.children.splice(at, 1);
+  const w = Math.min(width, 640);
+  const words = (n: SceneNode, text: string, inner: number) => {
+    Object.assign(n, { text, width: inner, height: textHeight(text, 15, inner, 400, 1.5) });
+    delete (n as { runs?: unknown }).runs;
+  };
+  frame.width = w;
+  if (kind === 'accordion') {
+    frame.children.splice(sections.length);
+    sections.forEach((x, i) => {
+      const sec = frame.children[i] as FrameNode;
+      sec.name = `${x.heading} section`;
+      sec.width = w;
+      const [head, panel] = sec.children;
+      Object.assign(head, { name: `${x.heading} heading`, label: x.heading, width: w });
+      panel.name = `${x.heading} text`;
+      words(panel, x.text || ' ', w - 32);
+    });
+  } else {
+    const tabs = frame.children.find((c) => c.id === frame.disclosure?.tabs) as FrameNode | undefined;
+    const panels = frame.children.find((c) => c.id === frame.disclosure?.panels) as FrameNode | undefined;
+    if (!tabs || !panels) return null;
+    tabs.children.splice(sections.length);
+    panels.children.splice(sections.length);
+    tabs.width = w;
+    panels.width = w;
+    sections.forEach((x, i) => {
+      Object.assign(tabs.children[i], { name: `${x.heading} tab`, label: x.heading, width: Math.min(160, Math.max(96, x.heading.length * 9 + 32)) });
+      const panel = panels.children[i] as FrameNode;
+      panel.name = `${x.heading} panel`;
+      panel.width = w;
+      words(panel.children[0], x.text || ' ', w - 32);
+    });
+  }
+  if (str(el.name, 60)) frame.name = str(el.name, 60);
+  run.notes.push(`${ab.name}: ${kind === 'tabs' ? 'tabs' : 'an accordion'} with ${sections.map((x) => x.heading).join(', ')}`);
+  return frame;
+}
+
 function newPage(run: Run, spec: BpPage, name: string, like: Artboard | undefined): Artboard {
   const p = run.p;
   const right = Math.max(0, ...p.artboards.map((a) => a.canvasX + a.width));
@@ -460,6 +520,16 @@ function fillPage(run: Run, ab: Artboard, spec: BpPage, isNew: boolean, like: Ar
         }
         return;
       }
+      case 'accordion':
+      case 'tabs': {
+        if (into !== stack) {
+          run.problems.push(`${ab.name}: ${type === 'tabs' ? 'tabs have' : 'an accordion has'} to sit on its own in the page, not inside a row`);
+          return;
+        }
+        const f = disclosureLayer(run, ab, el, type, width);
+        if (f) place(el, f, into);
+        return;
+      }
       case 'row': {
         const items = list(el.items, 6) as BpElement[];
         const row = createNode('frame', {
@@ -477,7 +547,7 @@ function fillPage(run: Run, ab: Artboard, spec: BpPage, isNew: boolean, like: Ar
         return;
       }
       default:
-        run.problems.push(`${ab.name}: "${type || 'an element with no type'}" is not something a blueprint can make (heading, text, list, image, button, shape, question, row)`);
+        run.problems.push(`${ab.name}: "${type || 'an element with no type'}" is not something a blueprint can make (heading, text, list, image, button, shape, question, accordion, tabs, row)`);
     }
   };
 

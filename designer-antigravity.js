@@ -26,9 +26,11 @@ const num = (v, d) => Number.isFinite(Number(v)) && v !== '' && v != null ? Numb
 const settings = (env = process.env, storageDir = path.join(__dirname, 'storage')) => ({
 	on: on(env.INTERACTIVES_DESIGNER) && (/^antigravity$/i.test(env.INTERACTIVES_DESIGNER_BACKEND || '') || on(env.INTERACTIVES_ANTIGRAVITY)),
 	bin: env.INTERACTIVES_ANTIGRAVITY_BIN || 'agy',
-	//The pick from 28 Nov 2026: a one-line change took 33 s and 5 steps on gemini-4-neon-low, where gemini-3.8-flash-high
-	//read five skills and ran out of time on the same thing
-	model: env.INTERACTIVES_ANTIGRAVITY_MODEL || 'gemini-4-neon-low',
+	//The pick from the trial of 29 Nov 2026 (four requests: 3 slides with an accordion, a drag and drop sort, a 3 question
+	//quiz with results, a small edit): Claude Sonnet 5.5 at low effort did each in 15 to 17 s and 2 or 3 steps and laid
+	//them out the way the rule asks; gemini-4-neon-low took 23 to 71 s; medium effort was no better, only slower. It
+	//runs on the account's Claude and GPT allowance, which is separate from the Gemini one
+	model: env.INTERACTIVES_ANTIGRAVITY_MODEL || 'claude-sonnet-5-5-low',
 	//Unset is the model's own. A model whose name says its effort (gemini-3.8-flash-high) never gets one as well: agy
 	//refuses the pair outright (checked 28 Nov 2026)
 	effort: /^(low|medium|high)$/i.test(env.INTERACTIVES_ANTIGRAVITY_EFFORT || '') ? env.INTERACTIVES_ANTIGRAVITY_EFFORT.toLowerCase() : '',
@@ -112,7 +114,8 @@ const prompt = (input, around, state) => {
 			`# Open project\nname ${JSON.stringify(input.projectName)}`,
 			input.firstName ? `# Designer\nTheir first name is ${input.firstName}.` : '',
 			where ? `# Where they are\n${where}` : '',
-			around ? clip(around, 4000) : '',
+			//the outline of every page and the open one in full: without it the agent spends its first steps asking for them
+			around ? clip(around, 12000) : '',
 			`# Request\n${input.message}`,
 		].filter(Boolean).join('\n\n')
 	}
@@ -325,7 +328,7 @@ const run = async (deps, input) => {
 //The ixia-chat tools, as agy sees them through designer-antigravity-mcp.mjs and POST /api/designer/_mcp
 
 const READS = {get_overview: STATUS.read, get_layers: STATUS.read, get_interactions: STATUS.read, get_variables: STATUS.read, get_selection: STATUS.read, list_notes: STATUS.read, export_project: STATUS.read, read_reference: 'Looking things up', validate: STATUS.check},
-	WRITES = {edit: STATUS.build, upload_asset: STATUS.build, add_note: STATUS.build, add_graph_note: STATUS.build, edit_note: STATUS.build, remove_note: STATUS.build}
+	WRITES = {edit: STATUS.build, use_brand_kit: 'Adding the brand kit', upload_asset: STATUS.build, add_note: STATUS.build, add_graph_note: STATUS.build, edit_note: STATUS.build, remove_note: STATUS.build}
 
 const BUILD_TOOL = {
 	name: 'build',
@@ -358,9 +361,25 @@ const toolList = (tools) => [
 const buildReport = (o) => [
 	o.changed ? 'Built.' : 'Nothing changed.',
 	o.notes?.length ? `Done:\n- ${o.notes.join('\n- ')}` : '',
+	//a page that runs off the bottom is the one warning that is always a mistake, so it is a problem to fix, not a mention
 	o.warnings?.length ? `Worth a look:\n- ${[...new Set(o.warnings)].join('\n- ')}` : '',
+	o.warnings?.some((w) => /past the bottom/.test(w)) ? 'Fix before you reply: a page runs past the bottom. Split it across pages, or set_artboard hugHeight true on it.' : '',
 	o.problems?.length ? `Problems this left, fix them:\n- ${o.problems.slice(0, 20).join('\n- ')}` : '',
 ].filter(Boolean).join('\n\n')
+
+//A model sometimes hands its arguments (or the blueprint inside them) over as JSON text instead of an object, even
+//twice over. Taken as nothing they made build say "Nothing changed" while the model had sent a whole quiz (28 Nov 2026)
+const asObject = (v) => {
+	for (let i = 0; i < 3 && typeof v === 'string'; i++) {
+		try {
+			v = JSON.parse(v)
+		}
+		catch {
+			return null
+		}
+	}
+	return v && typeof v === 'object' && !Array.isArray(v) ? v : null
+}
 
 const cut = (text, max) => text.length > max ? text.slice(0, max) + '\n...(cut to fit, ask for a smaller part)' : text
 
@@ -381,7 +400,7 @@ const mcpHandler = async (grant, deps, msg) => {
 	if (msg.method !== 'tools/call') return oops(-32601, `No method ${msg.method}`)
 
 	let name = msg.params?.name,
-		a = msg.params?.arguments && typeof msg.params.arguments === 'object' ? msg.params.arguments : {},
+		a = asObject(msg.params?.arguments) || {},
 		text = (t, isError = false) => reply({content: [{type: 'text', text: cut(String(t), MAX_RESULT)}], ...(isError ? {isError: true} : {})})
 	if (name !== 'build' && !READS[name] && !WRITES[name]) return text(`Error: there is no tool called ${name}.`, true)
 	if (deps.limited?.()) return text('Error: too many requests just now. Wait a few seconds and try again.', true)
@@ -402,7 +421,11 @@ const mcpHandler = async (grant, deps, msg) => {
 	let out
 	try {
 		if (name === 'build') {
-			let o = await deps.build(a.blueprint && typeof a.blueprint === 'object' ? a.blueprint : {}, grant.known)
+			let bp = asObject(a.blueprint) || (Array.isArray(a.pages) || Array.isArray(a.behaviours) ? a : null)
+			if (!bp || !['pages', 'behaviours', 'variables', 'raw'].some((k) => Array.isArray(bp[k]) && bp[k].length)) {
+				return text('Error: the blueprint came through empty, so nothing was built. Pass {"blueprint": {"pages": [...]}} as an object, not as text.', true)
+			}
+			let o = await deps.build(bp, grant.known)
 			grant.known ??= o.known
 			out = {error: false, text: buildReport(o), changed: !!o.changed}
 		}
@@ -540,4 +563,4 @@ const createQuotaMonitor = (deps) => {
 	}
 }
 
-module.exports = {whyOf, command, settings, sessionSettings, args, scrubEnv, prompt, classify, resetFrom, run, toolList, shortEdit, mcpHandler, parseUsage, createQuotaMonitor, groupFor, WORDS, WORKSPACE, SERVER, MAX_RESULT}
+module.exports = {asObject, whyOf, command, settings, sessionSettings, args, scrubEnv, prompt, classify, resetFrom, run, toolList, shortEdit, mcpHandler, parseUsage, createQuotaMonitor, groupFor, WORDS, WORKSPACE, SERVER, MAX_RESULT}

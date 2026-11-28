@@ -12,7 +12,7 @@ The round button with the Ixia bloom at the bottom right of the canvas opens **A
 
 Short, specific requests work best.
 
-**How it builds:** it uses the editor's own kit (the question builder, Describe it, your page's look and theme colours), so what it makes matches what you'd make by hand. It checks its work before it answers.
+**How it builds:** it uses the editor's own kit (the question builder, accordions and tabs, Describe it, your page's look and theme colours), so what it makes matches what you'd make by hand. Ask for the brand kit and it adds it and puts the kit's header, footer and logo on the pages you name, locked, as **Add with starter items** does. It checks its work before it answers, and most requests take under half a minute.
 
 **Free answers:** "How do I..." questions are answered from this help, with links to the best topics and an **Ask Ixia anyway** button. One behaviour on a selected layer, such as "when clicked go to the next page", is done on the spot with Describe it, and the panel says **Done without using the AI**. Neither uses any of Ixia's allowance.
 
