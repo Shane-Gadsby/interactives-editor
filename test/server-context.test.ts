@@ -29,7 +29,7 @@ beforeEach(async () => {
   token = (await h.call('PUT', '/api/projects/prctx001/share', { user: ann, body: '<html><body>shared</body></html>', type: 'text/plain' })).json.share.token;
 });
 
-const SESSION_USER = { username: 'z1234567', userID: 7, email: 'pat@example.edu', firstName: 'Pat', lastName: 'Quinn', fullName: 'Pat Quinn', isStudent: true, profile: 'https://lms/user/profile.php?id=7' };
+const SESSION_USER = { username: 'z1234567', userID: 7, email: 'pat@example.edu', firstName: 'Pat', lastName: 'Quinn', fullName: 'Pat Quinn', isStudent: true, isCourseStudent: true, profile: 'https://lms/user/profile.php?id=7' };
 const SESSION_ACTIVITY = { courseLabel: 'MAT1000_26S1_ONC', courseCode: 'MAT1000', courseTitle: 'Introduction to Maths', lmsURL: 'lms.example.edu', lmsName: 'StudyDesk', instanceID: 'r9', contextID: 'c9' };
 
 describe('contextFrom', () => {
@@ -46,7 +46,7 @@ describe('contextFrom', () => {
       isStudent: true,
       isStaff: false,
     });
-    expect(contextFrom({ ...SESSION_USER, isStudent: false }, SESSION_ACTIVITY)).toMatchObject({ isStudent: false, isStaff: true });
+    expect(contextFrom({ ...SESSION_USER, isStudent: false, isCourseStudent: false }, SESSION_ACTIVITY)).toMatchObject({ isStudent: false, isStaff: true });
   });
 
   it('leaves out everything that identifies a person beyond their name', () => {
@@ -75,7 +75,7 @@ describe('contextFrom', () => {
 
 describe('the learner page answers a context request', () => {
   //Run the page's own script with the bits of a browser it touches; fetchActivity answers when the test says so
-  const run = async (opts: { user?: Record<string, unknown> | null; activity?: Record<string, unknown>; late?: boolean; noActivity?: boolean } = {}) => {
+  const run = async (opts: { user?: Record<string, unknown> | null; activity?: Record<string, unknown>; late?: boolean; noActivity?: boolean; staleFirst?: Record<string, unknown> } = {}) => {
     const html = (await h.call('GET', `/play/${token}`)).text;
     const script = [...html.matchAll(/<script nonce="[^"]+">([\s\S]*?)<\/script>/g)][0][1];
     const listeners: Record<string, (e: unknown) => void> = {};
@@ -99,8 +99,10 @@ describe('the learner page answers a context request', () => {
       reportAnalytics: (...args: unknown[]) => reported.push(args),
     };
     if (!opts.noActivity)
-      ctx.fetchActivity = (cb: (err: unknown, data: unknown) => void) => {
-        const go = () => cb(null, opts.user === null ? {} : { user: opts.user ?? SESSION_USER, activity: opts.activity ?? SESSION_ACTIVITY });
+      ctx.fetchActivity = (cb: (err: unknown, data: unknown, how?: { stale: boolean }) => void) => {
+        //utilities.js hands over its cached session for this username first (stale: true), then the live one
+        if (opts.staleFirst) cb(null, { user: opts.staleFirst, activity: SESSION_ACTIVITY, stale: true }, { stale: true });
+        const go = () => cb(null, opts.user === null ? {} : { user: opts.user ?? SESSION_USER, activity: opts.activity ?? SESSION_ACTIVITY }, { stale: false });
         if (opts.late) deliver = go;
         else go();
       };
@@ -130,6 +132,18 @@ describe('the learner page answers a context request', () => {
     expect(p.replies()[0]).toMatchObject({ rid: 'early', available: true, data: { firstName: 'Pat', courseLabel: 'MAT1000_26S1_ONC' } });
     p.ask('later');
     expect(p.replies()[1]).toMatchObject({ rid: 'later', available: true });
+  });
+
+  it('waits for the live session, never the cached one, since the cached one can be another launch (switched to student after a staff one)', async () => {
+    const staff = { ...SESSION_USER, isStudent: false, isCourseStudent: false };
+    const p = await run({ late: true, staleFirst: staff });
+    p.ask('early');
+    await new Promise((r) => setImmediate(r));
+    expect(p.replies()).toEqual([]);
+    p.deliver();
+    await new Promise((r) => setImmediate(r));
+    expect(p.replies()).toHaveLength(1);
+    expect(p.replies()[0]).toMatchObject({ rid: 'early', data: { isStudent: true, isStaff: false } });
   });
 
   it('says there is nothing to give when nobody is signed in or there is no session code at all', async () => {

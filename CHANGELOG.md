@@ -2,6 +2,7 @@
 
 ## Unreleased: Symposium 3
 
+- **Fixed: staff switched to student still counted as staff**: a project embedded in StudyDesk could be told who you were from the last place you'd opened a tool, up to a minute before, instead of this page. So switching role to student straight after viewing as staff still showed `context.isStaff` things, like a staff-only footer. It now waits for this page's own sign in before it says.
 - **Photography Catalogue**: the Media Catalogue is now called the Photography Catalogue, on its button in the tool bar's Media group, in its window, in **Swap picture**, in the messages when a photo can't be added to an export, and in the help. It's the same library and the same button, and searching the help for "media catalogue" still finds it.
 - **Choice buttons**: an input that's a row of buttons for one variable (**Add choice buttons** in Ctrl+K, or an input's **Type**). Options are typed (`FT|Full-time`) or come from a formula, and **Off when** turns one off with a reason that's shown and read out when someone tries it. The chosen one is gold, they share the width with 20 px between them, and it's a radio group from the keyboard.
 - **Checks**: a project can have a list of rules it's checked against as it runs, each a formula and the words for when it fails, once or for every item in a list. What fails is `checks.list`, `checks.count` and `checks.passed` in any formula (and in variables if you like), and the new layer state **A check fails for it** outlines the card that's wrong.

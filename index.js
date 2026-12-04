@@ -5890,16 +5890,27 @@ ${remix ? '<a id="remix" href="#" role="button" title="Copy this project into yo
 	if (typeof fetchActivity === 'function') {
 		window.m = window.m || {}
 		window.m.app = 'Interactives'
-		fetchActivity(function (err, data) {
+		fetchActivity(function (err, data, how) {
 			settleDiags()
-			contextData = err || !data ? null : contextFrom(data.user, data.activity)
-			contextReady = true
+			//A stale delivery is si-manager's cached session for this username, from whatever launch was last (any course,
+			//any role, up to a minute old), handed over ahead of the live one. Fine for records, but the context says what
+			//they are in THIS course, so it waits for the live one. Without this, switching role to student straight after
+			//a staff launch still got isStaff (4 Dec, the planner's staff footer)
+			var stale = !!(how && how.stale)
 			//a context request is answered once the server has said who this is to the project, too
 			var settleContext = function () {
 				whoReady = true
 				while (contextAsks.length) answerContext(contextAsks.shift())
 			}
-			if (!contextData) settleContext()
+			//(and once it's been worked out, a later delivery doesn't change what the project was told)
+			var fresh = !stale && !contextReady
+			if (fresh) {
+				contextData = err || !data ? null : contextFrom(data.user, data.activity)
+				contextReady = true
+			}
+			if (!fresh) {
+			}
+			else if (!contextData) settleContext()
 			else {
 				//StudyDesk's editing mode, as si-manager's handshake keeps it for every page on this origin. A hint for showing an
 				//app's editing tools, never a key to anything: nothing on the server trusts it
