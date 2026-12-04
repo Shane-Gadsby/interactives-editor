@@ -16,7 +16,7 @@ import { createArtboard, isContainer, uid, walk, type Artboard, type DataKind, t
 import { countTokenUse, defaultTheme, findTheme, isTokenRef, tokenByName, tokenIdOf, tokenRef } from '../../interactives-player/src/themes';
 import { addTheme, addToken, lookDefaults, newProjectWithThemes, removeTheme, removeToken, setTokenValue } from '../src/lib/themes';
 import { ALL_COLOURWAYS, addColourwayTheme, addLearnerSwitcher, removeLearnerSwitcher, setColourway } from '../src/lib/branded/colourway';
-import { syncNodeStyles } from '../src/lib/libraries';
+import { missingAssets, startFromBrandKit, syncNodeStyles, type LibraryContent, type LibraryInfo } from '../src/lib/libraries';
 import { STARTERS, projectFromStarter, starterByKey } from '../src/lib/template-starters';
 import { DRAW_API } from '../../interactives-player/src/draw';
 import { DRAW_TEMPLATES } from '../../interactives-player/src/draw-templates';
@@ -1356,6 +1356,47 @@ const TOOLS: { name: string; description: string; inputSchema: unknown; run: (a:
     run: async (a) => {
       const problems = validate(await loadProject(String(a.project_id)));
       return problems.length ? `- ${problems.join('\n- ')}` : 'No problems found.';
+    },
+  },
+  {
+    name: 'use_brand_kit',
+    description: 'Put a brand kit on pages, as Add with starter items does in the Libraries tab: the kit is added to the project (its colours and text styles) and the header, footer and logo it marks for new pages are placed on each page, locked so they stay on brand. Use it whenever the designer asks for the brand kit, branding, or the UniSQ header and footer. kit is its name or id; leave it out when only one is available, or give "?" to list them. pages are the pages to put it on, by name or id (the first page when left out).',
+    inputSchema: S({ project_id: str('Project id'), kit: str('The brand kit, by name or id. "?" lists them'), pages: { type: 'array', items: { type: 'string' }, description: 'Pages by name or id' } }, ['project_id']),
+    run: async (a) => {
+      const kits = (await api<LibraryInfo[]>('libraries')).filter((l) => l.brand);
+      const asked = typeof a.kit === 'string' ? a.kit.trim() : '';
+      const names = kits.map((k) => `"${k.name}"`).join(', ');
+      if (!kits.length) return 'No brand kit is shared with this person, so there is nothing to add. Say so to the designer: the people who look after the brand publish kits.';
+      if (asked === '?') return `Brand kits available: ${names}.`;
+      const info = asked ? kits.find((k) => k.id === asked || k.name.toLowerCase() === asked.toLowerCase()) : kits.length === 1 ? kits[0] : null;
+      if (!info) throw new Error(asked ? `No brand kit called "${asked}". Available: ${names}.` : `There is more than one brand kit (${names}): say which.`);
+      const { snapshot } = await api<{ snapshot: LibraryContent }>(`libraries/${encodeURIComponent(info.id)}`);
+      const content: LibraryContent = { ...snapshot, brand: true };
+      const s = join(String(a.project_id));
+      await s.ready;
+      const before = await loadProject(s.projectId);
+      const wanted = (a.pages as unknown[] | undefined)?.length ? (a.pages as unknown[]).map(String) : [];
+      const own = before.artboards.filter((ab) => !ab.library && !ab.overlay);
+      const hosts = wanted.length ? wanted.map((w) => own.find((ab) => ab.id === w || ab.name.toLowerCase() === w.toLowerCase())) : own.slice(0, 1);
+      const lost = wanted.filter((_, i) => !hosts[i]);
+      if (lost.length) throw new Error(`No page called ${lost.map((x) => `"${x}"`).join(', ')}. Pages: ${own.map((ab) => ab.name).join(', ')}.`);
+      // what the starter items use has to be in the project before they're placed, as the editor does it
+      const starters = content.components.filter((c) => content.artboards.find((ab) => ab.id === c.id)?.brandPlace).map((c) => c.id);
+      for (const id of missingAssets(before, content, starters)) {
+        const headers: Record<string, string> = ctx().sessionId ? { 'X-Session-ID': ctx().sessionId } : {};
+        const got = await fetch(`${ctx().base}/api/libraries/${encodeURIComponent(info.id)}/assets/${encodeURIComponent(id)}`, { headers });
+        if (!got.ok) throw new Error(`Could not copy one of the kit's pictures (${got.status})`);
+        const put = await fetch(`${ctx().base}/api/projects/${encodeURIComponent(s.projectId)}/assets/${encodeURIComponent(id)}`, { method: 'PUT', headers: { ...headers, 'Content-Type': got.headers.get('content-type') || 'application/octet-stream' }, body: await got.arrayBuffer() });
+        if (!put.ok) throw new Error(`Could not copy one of the kit's pictures into the project (${put.status})`);
+      }
+      const after = structuredClone(before);
+      const placed: string[] = [];
+      for (const host of hosts) placed.push(...startFromBrandKit(after, info, content, host!.id).map(() => host!.name));
+      const ops = diff(before, after);
+      if (ops.length) await api(`projects/${encodeURIComponent(s.projectId)}/ops`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ clientId: s.clientId, ops }) });
+      const items = content.components.filter((c) => starters.includes(c.id)).map((c) => content.artboards.find((ab) => ab.id === c.id)?.name || c.id);
+      if (!starters.length) return `Added the brand kit "${info.name}" (its colours and text styles). It marks nothing to place on new pages, so nothing was placed.`;
+      return `Added the brand kit "${info.name}" and placed ${items.join(', ')} on ${hosts.map((h) => h!.name).join(', ')} (${placed.length} items, locked to the brand; words the kit marks editable can be changed). Lay the rest of each page out around them: they sit at the edges of the page.`;
     },
   },
   {

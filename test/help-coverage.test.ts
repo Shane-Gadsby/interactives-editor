@@ -11,6 +11,10 @@ import { getTopic, topicBody } from '../src/help/topics';
  * A heading that appears twice is listed once and every place it is covered is a row of its own.
  */
 const COVERED: Record<string, [topic: string, phrase: string][]> = {
+  'Ask Ixia is back': [['activity-designer', 'builds it in your open project'], ['activity-designer', 'Undo what Ixia did'], ['activity-designer', 'Before Ixia']],
+  'Free answers from Ask Ixia': [['activity-designer', 'Done without using the AI'], ['activity-designer', 'Ask Ixia anyway'], ['interactions', 'Ask Ixia']],
+  'Ask Ixia is quicker and builds better': [['activity-designer', 'accordions and tabs'], ['activity-designer', 'Ask for the brand kit']],
+  'Ask Ixia goes away when its usage runs out': [['activity-designer', 'only shows while Ixia has usage left']],
   'The story as nodes, and story events': [['story-dialogue', 'The Dialogue view'], ['story-dialogue', '+ Choice'], ['story-dialogue', 'On story choice']],
   'Sound captions in stories': [['story-game', 'Sound captions:']],
   'Choice buttons': [['web-elements', '### Choice buttons'], ['web-elements', 'Add choice buttons'], ['web-elements', 'GCSC is part-time only']],
@@ -200,7 +204,8 @@ const COVERED: Record<string, [topic: string, phrase: string][]> = {
   'Page masters': [['page-master', 'slots']],
   'Progress bars and charts': [['charts', 'donut']],
   'Grid': [['grid', 'Show grid']],
-  'Media Catalogue': [['media-catalogue', 'Media Catalogue']],
+  'Media Catalogue': [['media-catalogue', 'Photography Catalogue']],
+  'Photography Catalogue': [['media-catalogue', 'new Photography Catalogue']],
   'Questions and dragging': [['question-kit', 'extra terms']],
   'Pages and events': [['interactions', 'Only if']],
   'Accessibility': [['accessibility', 'Pressed']],
@@ -261,7 +266,7 @@ const COVERED: Record<string, [topic: string, phrase: string][]> = {
   'Dialogs that no layer opens': [['overlays', '## Opening one without a layer'], ['overlays', 'A layer **inside an overlay** can point at another overlay']],
   "Dialogs open where you're looking": [['overlays', 'middle of what the viewer can see']],
   'Tab into a tooltip': [['overlays', "keyboard reaches what's inside"]],
-  'Media Catalogue on the live StudyDesk site': [['media-catalogue', 'older **Photography catalogue**']],
+  'Media Catalogue on the live StudyDesk site': [['media-catalogue', 'older photo gallery']],
   'Share for review needs a sign in': [['comments', 'There is no guest option'], ['comments', 'Sign in with StudyDesk']],
 };
 

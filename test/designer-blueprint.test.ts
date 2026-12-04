@@ -277,3 +277,45 @@ describe('pages, pictures and raw changes', () => {
     expect((all(r.project, 'Text')[0] as unknown as { text: string }).text.length).toBe(2000);
   });
 });
+
+describe('a trigger written as its own step', () => {
+  it('goes with the step after it, so "when the page opens" then "hide X" works', () => {
+    const p = fixture();
+    const r = compileBlueprint(p, { pages: [{ name: 'Water cycle', elements: [{ type: 'text', name: 'Evaporation text', text: 'a' }, { type: 'text', name: 'Condensation text', text: 'b' }] }], behaviours: [{ on: 'Evaporation text', page: 'Water cycle', does: ['when the page opens', 'hide Condensation text'] }] } as Blueprint);
+    expect(r.problems).toEqual([]);
+    expect(page(r.project, 'Water cycle').logic.nodes.some((n) => n.kind === 'event.start')).toBe(true);
+  });
+});
+
+describe('accordions and tabs', () => {
+  const sections = (names: string[]) => names.map((heading) => ({ heading, text: `All about ${heading.toLowerCase()}.` }));
+  it('makes a real accordion with the editor\'s kit: one section a heading, named after it, and no interaction nodes', () => {
+    const p = fixture();
+    const r = compileBlueprint(p, { pages: [{ name: 'Topics', title: 'Topics', elements: [{ type: 'accordion', sections: sections(['Books', 'Carpentry', 'Birds', 'Boats']) }] }] } as Blueprint);
+    expect(r.problems).toEqual([]);
+    const page = r.project.artboards.find((a) => a.name === 'Topics')!;
+    const acc = layers(r.project, 'Topics').find((n) => (n as FrameNode).disclosure) as FrameNode;
+    expect(acc.disclosure).toMatchObject({ open: 'one', toggle: true });
+    expect(acc.children.map((c) => c.name)).toEqual(['Books section', 'Carpentry section', 'Birds section', 'Boats section']);
+    const birds = acc.children[2] as FrameNode;
+    expect((birds.children[0] as { label?: string }).label).toBe('Birds');
+    expect((birds.children[1] as { text?: string }).text).toBe('All about birds.');
+    expect(page.logic.nodes).toEqual([]);
+    expect(r.project.variables.some((v) => v.id === acc.disclosure!.variable)).toBe(true);
+  });
+
+  it('makes tabs, and fewer sections than the kit starts with', () => {
+    const r = compileBlueprint(fixture(), { pages: [{ name: 'Page 1', elements: [{ type: 'tabs', sections: sections(['Before', 'After']) }] }] } as Blueprint);
+    expect(r.problems).toEqual([]);
+    const tabs = layers(r.project, 'Page 1').find((n) => (n as FrameNode).disclosure?.panels) as FrameNode;
+    const list = tabs.children.find((c) => c.id === tabs.disclosure!.tabs) as FrameNode;
+    const panels = tabs.children.find((c) => c.id === tabs.disclosure!.panels) as FrameNode;
+    expect(list.children.map((c) => (c as { label?: string }).label)).toEqual(['Before', 'After']);
+    expect(panels.children).toHaveLength(2);
+  });
+
+  it('says what it needs when there are no sections', () => {
+    const r = compileBlueprint(fixture(), { pages: [{ name: 'Page 1', elements: [{ type: 'accordion' }] }] } as Blueprint);
+    expect(r.problems.join(' ')).toMatch(/needs "sections"/);
+  });
+});

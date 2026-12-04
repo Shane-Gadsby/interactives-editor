@@ -26,7 +26,9 @@ Reply with ONE fenced block marked blueprint, then a short plain-words summary f
 - {"type":"image","alt":"what the picture shows"}   a grey placeholder with its alt text; the designer drops the picture in
 - {"type":"button","label":"Next","does":"go to the next page"}
 - {"type":"shape","shape":"rect","w":200,"h":100,"fill":"surface"}   shape rect|ellipse, fill surface|muted|accent|primary
-- {"type":"row","items":[ ...elements... ]}   side by side (no questions in a row)
+- {"type":"accordion","sections":[{"heading":"Books","text":"..."}, ...]}   sections that open one at a time, made the way the editor makes them (no behaviours needed). Each is called "<heading> section"
+- {"type":"tabs","sections":[{"heading":"Before","text":"..."}, ...]}   the same as a row of tabs over one panel
+- {"type":"row","items":[ ...elements... ]}   side by side (no questions, accordions or tabs in a row)
 - {"type":"question", ...}   see Questions
 Any element may also have "name" (how you refer to it later), "ref" (a short key, used as "$key" in raw changes) and "does". Add "x" and "y" to put one at an exact spot on the page instead of in the column.
 
